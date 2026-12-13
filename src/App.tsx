@@ -1,0 +1,539 @@
+/**
+ * @license
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { INITIAL_HORMOZGAN_RECORDS } from './data/hormozganSeed.ts';
+import { useAuth } from './context/AuthContext.tsx';
+import { computeDatasetMetrics, isUnnamedRecord } from './utils/geoRules.ts';
+import { TopBar, type WorkspaceTab } from './components/TopBar.tsx';
+import { HormozganMap } from './components/HormozganMap.tsx';
+import { PoiTable, type StatusFilter, type TableFilter } from './components/PoiTable.tsx';
+import { PoiInspector } from './components/PoiInspector.tsx';
+import { BatchEnrichView } from './components/BatchEnrichView.tsx';
+import { RoutingAssistantView } from './components/RoutingAssistantView.tsx';
+import { VoiceStudioView } from './components/VoiceStudioView.tsx';
+import { AnalyticsDashboard } from './components/AnalyticsDashboard.tsx';
+import { DashboardView } from './components/DashboardView.tsx';
+import { DrivingView } from './components/DrivingView.tsx';
+import { TrafficView } from './components/TrafficView.tsx';
+import { RoadsView } from './components/RoadsView.tsx';
+import { GraphView } from './components/GraphView.tsx';
+import { PipelineView } from './components/PipelineView.tsx';
+import { TourismView } from './components/TourismView.tsx';
+import { CultureView } from './components/CultureView.tsx';
+import { BusinessView } from './components/BusinessView.tsx';
+import { DatabaseView } from './components/DatabaseView.tsx';
+import { SettingsView } from './components/SettingsView.tsx';
+import { AddPoiModal } from './components/AddPoiModal.tsx';
+import type {
+  ChatMessage,
+  ComputedRoutePlan,
+  EnrichmentLogEntry,
+  GeoRecord,
+  GeoTable,
+  GroundedReverseGeocodeResult,
+} from './types/geo.ts';
+
+function buildPreviewSeed(): GeoRecord[] {
+  return INITIAL_HORMOZGAN_RECORDS.map((item, index) => ({
+    ...item,
+    id: index + 1,
+  }));
+}
+
+export default function App() {
+  const { user, loading: authLoading, authError, signInWithGoogle, signOutUser, getFreshToken } =
+    useAuth();
+
+  const [activeTab, setActiveTab] = useState<WorkspaceTab>('dashboard');
+  const [records, setRecords] = useState<GeoRecord[]>(() => buildPreviewSeed());
+  const [logs, setLogs] = useState<EnrichmentLogEntry[]>([]);
+  const [dataLoading, setDataLoading] = useState(false);
+  const [dataError, setDataError] = useState<string | null>(null);
+
+  const [selectedId, setSelectedId] = useState<number | null>(2);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [tableFilter, setTableFilter] = useState<TableFilter>('all');
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
+
+  const [enrichingId, setEnrichingId] = useState<number | null>(null);
+  const [savingId, setSavingId] = useState<number | null>(null);
+  const [inspectorError, setInspectorError] = useState<string | null>(null);
+
+  const [batchRunning, setBatchRunning] = useState(false);
+  const [batchProgress, setBatchProgress] = useState({ current: 0, total: 0 });
+
+  const [addModalOpen, setAddModalOpen] = useState(false);
+  const [addingRecord, setAddingRecord] = useState(false);
+
+  const [activeRoute, setActiveRoute] = useState<ComputedRoutePlan | null>(null);
+  const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
+  const [chatDraft, setChatDraft] = useState('');
+  const [pendingRoutingGoal, setPendingRoutingGoal] = useState('');
+
+  const fetchAuthenticatedWorkspace = useCallback(async () => {
+    const token = await getFreshToken();
+    if (!token) return;
+
+    setDataLoading(true);
+    setDataError(null);
+    try {
+      const [poisRes, logsRes] = await Promise.all([
+        fetch('/api/pois', {
+          headers: { Authorization: `Bearer ${token}` },
+        }),
+        fetch('/api/enrichment-logs', {
+          headers: { Authorization: `Bearer ${token}` },
+        }),
+      ]);
+
+      const poisData = await poisRes.json();
+      if (!poisRes.ok) {
+        throw new Error(poisData.error || 'Failed to load geospatial records');
+      }
+      const nextRecords = (poisData.records || []) as GeoRecord[];
+      setRecords(nextRecords);
+      if (nextRecords.length > 0) {
+        const firstUnnamed = nextRecords.find((r) => isUnnamedRecord(r.name));
+        setSelectedId((firstUnnamed ?? nextRecords[0]).id);
+      }
+
+      if (logsRes.ok) {
+        const logsData = await logsRes.json();
+        setLogs((logsData.logs || []) as EnrichmentLogEntry[]);
+      }
+    } catch (error: unknown) {
+      setDataError(error instanceof Error ? error.message : 'Unable to load workspace data.');
+    } finally {
+      setDataLoading(false);
+    }
+  }, [getFreshToken]);
+
+  useEffect(() => {
+    if (user) {
+      fetchAuthenticatedWorkspace();
+    } else if (!authLoading) {
+      setRecords(buildPreviewSeed());
+      setLogs([]);
+      setSelectedId(2);
+      setDataError(null);
+    }
+  }, [user, authLoading, fetchAuthenticatedWorkspace]);
+
+  const filteredRecords = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return records.filter((rec) => {
+      if (tableFilter !== 'all' && rec.tableName !== tableFilter) return false;
+      const unnamed = isUnnamedRecord(rec.name) || rec.status === 'unnamed';
+      if (statusFilter === 'unnamed' && !unnamed) return false;
+      if (statusFilter === 'enriched' && unnamed) return false;
+
+      if (!q) return true;
+      return (
+        rec.name.toLowerCase().includes(q) ||
+        rec.city.toLowerCase().includes(q) ||
+        rec.address.toLowerCase().includes(q) ||
+        rec.sourceId.toLowerCase().includes(q)
+      );
+    });
+  }, [records, searchQuery, tableFilter, statusFilter]);
+
+  const selectedRecord = useMemo(
+    () => records.find((r) => r.id === selectedId) ?? null,
+    [records, selectedId]
+  );
+
+  const metrics = useMemo(() => computeDatasetMetrics(records), [records]);
+
+  const handleEnrichRecord = async (record: GeoRecord) => {
+    setEnrichingId(record.id);
+    setInspectorError(null);
+
+    try {
+      if (user) {
+        const token = await getFreshToken();
+        const res = await fetch(`/api/pois/${record.id}/enrich`, {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${token}`,
+            'Content-Type': 'application/json',
+          },
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          throw new Error(data.error || 'Enrichment request failed');
+        }
+        const updated = data.record as GeoRecord;
+        setRecords((prev) => prev.map((r) => (r.id === updated.id ? updated : r)));
+        if (data.log) {
+          setLogs((prev) => [data.log as EnrichmentLogEntry, ...prev]);
+        }
+      } else {
+        const res = await fetch('/api/grounding/reverse-geocode', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            lat: record.lat,
+            lon: record.lon,
+            tableName: record.tableName,
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          throw new Error(data.error || 'Reverse geocoding failed');
+        }
+        const grounded = data as GroundedReverseGeocodeResult;
+        const updated: GeoRecord = {
+          ...record,
+          name: grounded.name,
+          address: grounded.address,
+          description: grounded.description,
+          status: 'enriched',
+          mapsUri: grounded.mapsUri,
+          groundingSources: grounded.groundingSources,
+        };
+        setRecords((prev) => prev.map((r) => (r.id === record.id ? updated : r)));
+        setLogs((prev) => [
+          {
+            id: Date.now(),
+            recordId: record.id,
+            tableName: record.tableName,
+            previousName: record.name,
+            resolvedName: grounded.name,
+            resolvedAddress: grounded.address,
+            mapsUri: grounded.mapsUri,
+            outcome: 'updated',
+            createdAt: new Date().toISOString(),
+          },
+          ...prev,
+        ]);
+      }
+    } catch (error: unknown) {
+      setInspectorError(
+        error instanceof Error ? error.message : 'Unable to resolve place metadata.'
+      );
+    } finally {
+      setEnrichingId(null);
+    }
+  };
+
+  const handleSaveManual = async (
+    recordId: number,
+    updates: { name: string; address: string; description: string; city: string }
+  ) => {
+    setSavingId(recordId);
+    setInspectorError(null);
+    try {
+      if (user) {
+        const token = await getFreshToken();
+        const res = await fetch(`/api/pois/${recordId}`, {
+          method: 'PATCH',
+          headers: {
+            Authorization: `Bearer ${token}`,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify(updates),
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          throw new Error(data.error || 'Failed to save changes');
+        }
+        const updated = data.record as GeoRecord;
+        setRecords((prev) => prev.map((r) => (r.id === recordId ? updated : r)));
+      } else {
+        const cleanName = updates.name.trim() || 'بدون نام';
+        setRecords((prev) =>
+          prev.map((r) =>
+            r.id === recordId
+              ? {
+                  ...r,
+                  name: cleanName,
+                  address: updates.address.trim(),
+                  description: updates.description.trim(),
+                  city: updates.city.trim() || r.city,
+                  status: isUnnamedRecord(cleanName) ? 'unnamed' : 'manual',
+                }
+              : r
+          )
+        );
+      }
+    } catch (error: unknown) {
+      setInspectorError(error instanceof Error ? error.message : 'Unable to save record.');
+    } finally {
+      setSavingId(null);
+    }
+  };
+
+  const handleDeleteRecord = async (recordId: number) => {
+    setInspectorError(null);
+    try {
+      if (user) {
+        const token = await getFreshToken();
+        const res = await fetch(`/api/pois/${recordId}`, {
+          method: 'DELETE',
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        if (!res.ok) {
+          const data = await res.json();
+          throw new Error(data.error || 'Failed to delete record');
+        }
+      }
+      setRecords((prev) => {
+        const remaining = prev.filter((r) => r.id !== recordId);
+        if (selectedId === recordId) {
+          setSelectedId(remaining[0]?.id ?? null);
+        }
+        return remaining;
+      });
+    } catch (error: unknown) {
+      setInspectorError(error instanceof Error ? error.message : 'Unable to delete record.');
+    }
+  };
+
+  const handleAddRecord = async (payload: {
+    tableName: GeoTable;
+    lat: number;
+    lon: number;
+    city: string;
+    name: string;
+  }) => {
+    setAddingRecord(true);
+    setDataError(null);
+    try {
+      if (user) {
+        const token = await getFreshToken();
+        const res = await fetch('/api/pois', {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${token}`,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify(payload),
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          throw new Error(data.error || 'Failed to add coordinate');
+        }
+        const created = data.record as GeoRecord;
+        setRecords((prev) => [created, ...prev]);
+        setSelectedId(created.id);
+      } else {
+        const prefix =
+          payload.tableName === 'markets'
+            ? 'MKT'
+            : payload.tableName === 'schools'
+              ? 'SCH'
+              : 'POI';
+        const created: GeoRecord = {
+          id: Date.now(),
+          sourceId: `${prefix}-${Math.floor(400 + Math.random() * 599)}`,
+          tableName: payload.tableName,
+          name: payload.name,
+          address: '',
+          description: '',
+          lat: payload.lat,
+          lon: payload.lon,
+          city: payload.city,
+          status: isUnnamedRecord(payload.name) ? 'unnamed' : 'manual',
+          mapsUri: '',
+        };
+        setRecords((prev) => [created, ...prev]);
+        setSelectedId(created.id);
+      }
+      setAddModalOpen(false);
+    } catch (error: unknown) {
+      setDataError(error instanceof Error ? error.message : 'Unable to add record.');
+    } finally {
+      setAddingRecord(false);
+    }
+  };
+
+  const handleRunBatch = async () => {
+    const queue = records
+      .filter((r) => (isUnnamedRecord(r.name) || r.status === 'unnamed') && r.lat !== 0 && r.lon !== 0)
+      .slice(0, 5);
+
+    if (queue.length === 0) return;
+
+    setBatchRunning(true);
+    setBatchProgress({ current: 0, total: queue.length });
+
+    for (let i = 0; i < queue.length; i += 1) {
+      setBatchProgress({ current: i + 1, total: queue.length });
+      await handleEnrichRecord(queue[i]);
+    }
+
+    setBatchRunning(false);
+  };
+
+  const handleResetDemo = async () => {
+    if (!user) {
+      setRecords(buildPreviewSeed());
+      setLogs([]);
+      return;
+    }
+    setDataLoading(true);
+    try {
+      const token = await getFreshToken();
+      const res = await fetch('/api/pois/reset-demo', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Failed to reset dataset');
+      setRecords((data.records || []) as GeoRecord[]);
+      setLogs([]);
+    } catch (error: unknown) {
+      setDataError(error instanceof Error ? error.message : 'Reset failed.');
+    } finally {
+      setDataLoading(false);
+    }
+  };
+
+  return (
+    <div className="min-h-screen flex flex-col bg-[#F8FAFC] text-slate-950 font-sans" dir="rtl">
+      <TopBar
+        activeTab={activeTab}
+        onSelectTab={setActiveTab}
+        user={user}
+        authLoading={authLoading}
+        onSignIn={signInWithGoogle}
+        onSignOut={signOutUser}
+      />
+
+      <main className="flex-1 max-w-[1520px] w-full mx-auto px-4 sm:px-6 py-6 space-y-6">
+        {(authError || dataError) && (
+          <div
+            role="alert"
+            className="text-xs text-red-700 bg-red-50 border border-red-200 rounded-xl px-4 py-3"
+          >
+            {authError || dataError}
+          </div>
+        )}
+
+        {dataLoading ? (
+          <div className="bg-white border border-slate-200 rounded-2xl p-8 text-center text-sm text-slate-500">
+            در حال بارگذاری اطلاعات ژئواسپاشال و پایگاه داده هرمزگان...
+          </div>
+        ) : activeTab === 'dashboard' ? (
+          <DashboardView records={records} logs={logs} onNavigateTab={(tab) => setActiveTab(tab as WorkspaceTab)} />
+        ) : activeTab === 'driving' ? (
+          <DrivingView
+            records={records}
+            activeRoute={activeRoute}
+            onSelectRouteDestination={(dest) => {
+              setSelectedId(dest.id);
+              setActiveTab('workbench');
+            }}
+          />
+        ) : activeTab === 'traffic' ? (
+          <TrafficView />
+        ) : activeTab === 'roads' ? (
+          <RoadsView />
+        ) : activeTab === 'graph' ? (
+          <GraphView />
+        ) : activeTab === 'pipeline' ? (
+          <PipelineView />
+        ) : activeTab === 'tourism' ? (
+          <TourismView />
+        ) : activeTab === 'culture' ? (
+          <CultureView />
+        ) : activeTab === 'business' ? (
+          <BusinessView />
+        ) : activeTab === 'database' ? (
+          <DatabaseView />
+        ) : activeTab === 'settings' ? (
+          <SettingsView />
+        ) : activeTab === 'workbench' ? (
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+            <div className="lg:col-span-7 space-y-6">
+              <HormozganMap
+                records={filteredRecords}
+                selectedId={selectedId}
+                onSelectRecord={(rec) => setSelectedId(rec.id)}
+                activeRoute={activeRoute}
+              />
+              <PoiTable
+                records={filteredRecords}
+                selectedId={selectedId}
+                searchQuery={searchQuery}
+                tableFilter={tableFilter}
+                statusFilter={statusFilter}
+                onSearchChange={setSearchQuery}
+                onTableFilterChange={setTableFilter}
+                onStatusFilterChange={setStatusFilter}
+                onSelectRecord={(rec) => setSelectedId(rec.id)}
+                onOpenAddModal={() => setAddModalOpen(true)}
+              />
+            </div>
+
+            <div className="lg:col-span-5 lg:sticky lg:top-20">
+              <PoiInspector
+                record={selectedRecord}
+                enrichingId={enrichingId}
+                savingId={savingId}
+                errorMessage={inspectorError}
+                isAuthenticated={Boolean(user)}
+                onEnrichRecord={handleEnrichRecord}
+                onSaveManual={handleSaveManual}
+                onDeleteRecord={handleDeleteRecord}
+              />
+            </div>
+          </div>
+        ) : activeTab === 'analytics' ? (
+          <AnalyticsDashboard records={records} />
+        ) : activeTab === 'ai' ? (
+          <RoutingAssistantView
+            records={records}
+            activeRoute={activeRoute}
+            onRouteComputed={setActiveRoute}
+            onInspectRecord={(rec) => {
+              setSelectedId(rec.id);
+              setActiveTab('workbench');
+            }}
+            getFreshToken={getFreshToken}
+            isAuthenticated={Boolean(user)}
+            chatMessages={chatMessages}
+            onChatMessagesChange={setChatMessages}
+            chatDraft={chatDraft}
+            onChatDraftChange={setChatDraft}
+            initialGoal={pendingRoutingGoal}
+            onConsumeInitialGoal={() => setPendingRoutingGoal('')}
+          />
+        ) : activeTab === 'batch' ? (
+          <BatchEnrichView
+            records={records}
+            logs={logs}
+            batchRunning={batchRunning}
+            batchProgress={batchProgress}
+            isAuthenticated={Boolean(user)}
+            onRunBatch={handleRunBatch}
+            onResetDemo={handleResetDemo}
+          />
+        ) : (
+          <VoiceStudioView
+            records={records}
+            activeRoute={activeRoute}
+            chatMessages={chatMessages}
+            onChatMessagesChange={setChatMessages}
+            chatDraft={chatDraft}
+            onChatDraftChange={setChatDraft}
+            onSendTranscriptToRouting={(text) => {
+              setPendingRoutingGoal(text);
+              setActiveTab('ai');
+            }}
+          />
+        )}
+      </main>
+
+      <AddPoiModal
+        open={addModalOpen}
+        submitting={addingRecord}
+        onClose={() => setAddModalOpen(false)}
+        onSubmit={handleAddRecord}
+      />
+    </div>
+  );
+}

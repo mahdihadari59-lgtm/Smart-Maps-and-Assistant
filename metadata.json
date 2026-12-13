@@ -1,0 +1,6 @@
+{
+  "name": "HDP Hormozgan Intelligent Platform",
+  "description": "Autonomous knowledge graph, geointelligence, urban traffic analysis, and native driving assistant platform for Hormozgan Province, Iran.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
