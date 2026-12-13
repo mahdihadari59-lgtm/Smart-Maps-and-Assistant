@@ -79,6 +79,28 @@ async function startServer() {
     res.json({ ok: true });
   });
 
+  app.post('/api/local-knowledge/answer', async (req, res) => {
+    const endpoint =
+      process.env.LOCAL_KNOWLEDGE_API_URL ??
+      'http://127.0.0.1:8000/api/knowledge/answer';
+    try {
+      const response = await fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(req.body ?? {}),
+        signal: AbortSignal.timeout(20000),
+      });
+      const payload: unknown = await response.json();
+      res.status(response.status).json(payload);
+    } catch (error: unknown) {
+      console.error('Local knowledge request failed:', error);
+      res.status(503).json({
+        error:
+          'Local knowledge services are unavailable. Start the local stack on ports 8000 and 8001.',
+      });
+    }
+  });
+
   // =========================================================================
   // Authenticated Cloud SQL Geospatial Endpoints (requireAuth enforced)
   // =========================================================================
@@ -490,9 +512,12 @@ async function startServer() {
   const httpServer = http.createServer(app);
   attachLiveVoiceWebSocket(httpServer);
 
-  const PORT = 3000;
-  httpServer.listen(PORT, '0.0.0.0', () => {
-    console.log(`Hormozgan Geo Workbench listening on http://0.0.0.0:${PORT}`);
+  const port = Number(process.env.PORT ?? 3000);
+  if (!Number.isInteger(port) || port < 1 || port > 65535) {
+    throw new Error('PORT must be an integer between 1 and 65535.');
+  }
+  httpServer.listen(port, '0.0.0.0', () => {
+    console.log(`Hormozgan Geo Workbench listening on http://0.0.0.0:${port}`);
   });
 }
 

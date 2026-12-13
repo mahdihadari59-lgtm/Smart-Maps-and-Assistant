@@ -24,7 +24,7 @@ export function saveOfflineDatabaseCache(records: GeoRecord[]): void {
     localStorage.setItem(OFFLINE_CACHE_KEY, JSON.stringify(payload));
     localStorage.setItem(OFFLINE_TIMESTAMP_KEY, payload.timestamp);
   } catch (err) {
-    console.warn('Failed to save offline SQLite cache to localStorage:', err);
+    console.warn('Failed to save offline browser cache to localStorage:', err);
   }
 }
 
@@ -35,7 +35,7 @@ export function loadOfflineDatabaseCache(): GeoRecord[] | null {
     const parsed = JSON.parse(raw) as OfflineCachePayload;
     return parsed.records || null;
   } catch (err) {
-    console.warn('Failed to load offline SQLite cache:', err);
+    console.warn('Failed to load offline browser cache:', err);
     return null;
   }
 }

@@ -30,24 +30,20 @@ export function GeoRagView({ records }: GeoRagViewProps) {
     setLoading(true);
     setError(null);
     try {
-      const localSummary = records
-        .slice(0, 12)
-        .map((r) => `${r.tableName}: ${r.name} (${r.city}, ${r.lat.toFixed(4)}, ${r.lon.toFixed(4)})`)
-        .join('\n');
-
-      const res = await fetch('/api/grounding/ask', {
+      const res = await fetch('/api/local-knowledge/answer', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           query: trimmed,
           lat: selectedAnchor.lat,
           lon: selectedAnchor.lon,
-          contextSummary: localSummary,
+          context_records: records.slice(0, 100),
+          limit: 5,
         }),
       });
       const data = await res.json();
       if (!res.ok) {
-        throw new Error(data.error || 'Failed to execute Geo-RAG query');
+        throw new Error(data.detail || data.error || 'Failed to execute local knowledge query');
       }
       setResult(data as GeoRagResponse);
     } catch (err: unknown) {
@@ -68,16 +64,16 @@ export function GeoRagView({ records }: GeoRagViewProps) {
       <section className="lg:col-span-5 bg-white border border-slate-200 rounded-xl p-5 space-y-4">
         <div>
           <h2 className="text-base font-bold text-slate-900">
-            HDP Geo-RAG Explorer
+            دانش‌یار آفلاین هرمزگان
           </h2>
           <p className="text-xs text-slate-500 mt-1">
-            Location-grounded retrieval powered by Gemini 4 Hydrogen and Google Maps grounding around Hormozgan Province coordinates.
+            بازیابی شواهد از گراف دانش محلی؛ بدون نیاز به اینترنت یا مدل زبانی مولد.
           </p>
         </div>
 
         <div>
           <label htmlFor="rag-anchor-select" className="block text-xs font-medium text-slate-700 mb-1.5">
-            Reference Anchor Location
+            موقعیت مرجع
           </label>
           <select
             id="rag-anchor-select"
@@ -87,7 +83,7 @@ export function GeoRagView({ records }: GeoRagViewProps) {
           >
             {HORMOZGAN_ANCHORS.map((a) => (
               <option key={a.id} value={a.id}>
-                {a.nameEn} ({a.lat.toFixed(4)}, {a.lon.toFixed(4)}) — {a.nameFa}
+                {a.nameFa} ({a.lat.toFixed(4)}, {a.lon.toFixed(4)})
               </option>
             ))}
           </select>
@@ -96,7 +92,7 @@ export function GeoRagView({ records }: GeoRagViewProps) {
         <form onSubmit={handleSubmit} className="space-y-3">
           <div>
             <label htmlFor="rag-query-input" className="block text-xs font-medium text-slate-700 mb-1.5">
-              Geospatial Question (Persian or English)
+              پرسش مکانی (فارسی یا انگلیسی)
             </label>
             <textarea
               id="rag-query-input"
@@ -104,7 +100,7 @@ export function GeoRagView({ records }: GeoRagViewProps) {
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               dir="auto"
-              placeholder="Ask about nearby markets, schools, ports, or coordinates..."
+              placeholder="درباره مکان‌ها، بازارها، مدارس یا موقعیت‌های هرمزگان بپرسید..."
               className="w-full px-3 py-2 text-sm bg-white border border-slate-200 rounded-lg text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-teal-700/20 focus:border-teal-700"
             />
           </div>
@@ -117,19 +113,19 @@ export function GeoRagView({ records }: GeoRagViewProps) {
             {loading ? (
               <>
                 <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
-                Querying Maps Grounding...
+                جست‌وجو در دانش محلی...
               </>
             ) : (
               <>
                 <Send className="w-3.5 h-3.5" aria-hidden="true" />
-                Run Grounded Query
+                پرسش از دانش محلی
               </>
             )}
           </button>
         </form>
 
         <div className="pt-2 border-t border-slate-100 space-y-2">
-          <div className="text-xs font-medium text-slate-600">Quick Prompts</div>
+          <div className="text-xs font-medium text-slate-600">پرسش‌های پیشنهادی</div>
           <div className="space-y-1.5">
             {SAMPLE_PROMPTS.map((sample) => (
               <button
@@ -149,13 +145,13 @@ export function GeoRagView({ records }: GeoRagViewProps) {
         </div>
       </section>
 
-      {/* Right Column: Grounded Response & Mandatory Google Maps URI Links */}
+      {/* پاسخ بازیابی‌شده و شواهد محلی */}
       <section className="lg:col-span-7 bg-white border border-slate-200 rounded-xl p-5 min-h-[420px] flex flex-col">
         <div className="flex items-center justify-between pb-3 border-b border-slate-100">
           <div className="flex items-center gap-2 text-xs font-medium text-slate-600">
             <Compass className="w-4 h-4 text-teal-700" aria-hidden="true" />
             <span>
-              Grounded at {selectedAnchor.nameEn} ({selectedAnchor.lat.toFixed(4)}, {selectedAnchor.lon.toFixed(4)})
+              {selectedAnchor.nameFa} ({selectedAnchor.lat.toFixed(4)}, {selectedAnchor.lon.toFixed(4)})
             </span>
           </div>
         </div>
@@ -172,10 +168,10 @@ export function GeoRagView({ records }: GeoRagViewProps) {
         {!result && !loading && !error && (
           <div className="flex-1 flex flex-col items-center justify-center text-center py-12">
             <p className="text-sm font-medium text-slate-700">
-              Ready for location-grounded queries
+              آمادهٔ جست‌وجوی آفلاین
             </p>
             <p className="text-xs text-slate-500 mt-1 max-w-sm">
-              Select a Hormozgan anchor location and ask a question to retrieve real-world places and verified Google Maps links.
+              پرسش به‌صورت محلی در اسناد و داده‌های مکانی جست‌وجو می‌شود؛ پاسخ فقط شواهد بازیابی‌شده را بازگو می‌کند.
             </p>
           </div>
         )}
@@ -183,18 +179,52 @@ export function GeoRagView({ records }: GeoRagViewProps) {
         {loading && (
           <div className="flex-1 flex flex-col items-center justify-center py-12 text-slate-500 gap-2">
             <Loader2 className="w-6 h-6 animate-spin text-teal-700" aria-hidden="true" />
-            <span className="text-xs">Retrieving grounded place context from Google Maps...</span>
+            <span className="text-xs">در حال بازیابی از گراف دانش محلی...</span>
           </div>
         )}
 
         {result && !loading && (
           <div className="mt-4 space-y-5">
+            <div className="text-[11px] text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-lg px-3 py-2">
+              پاسخ آفلاین و استخراجی · {result.retrievedCount ?? result.evidence?.length ?? 0} شاهد بازیابی‌شده
+            </div>
             <div
               className="text-sm text-slate-800 leading-relaxed whitespace-pre-wrap"
               dir="auto"
             >
               {result.answer}
             </div>
+
+            {result.evidence && result.evidence.length > 0 && (
+              <div className="pt-4 border-t border-slate-200 space-y-2.5">
+                <h3 className="text-xs font-semibold text-slate-700">
+                  اسناد و رکوردهای محلی ({result.evidence.length})
+                </h3>
+                <div className="space-y-2">
+                  {result.evidence.map((item) => (
+                    <article
+                      key={item.id}
+                      className="p-3 rounded-lg border border-slate-200 bg-slate-50"
+                    >
+                      <div className="flex items-center justify-between gap-2 text-xs font-semibold text-slate-800">
+                        <span dir="auto">{item.title}</span>
+                        <span className="shrink-0 text-[10px] text-slate-500">
+                          {item.city || item.category}
+                        </span>
+                      </div>
+                      <p className="mt-1 text-[11px] leading-relaxed text-slate-600" dir="auto">
+                        {item.content}
+                      </p>
+                      {item.sourceId && (
+                        <p className="mt-1 text-[10px] text-slate-400" dir="auto">
+                          شناسه رکورد: {item.sourceId}
+                        </p>
+                      )}
+                    </article>
+                  ))}
+                </div>
+              </div>
+            )}
 
             {result.groundingSources.length > 0 && (
               <div className="pt-4 border-t border-slate-200 space-y-2.5">

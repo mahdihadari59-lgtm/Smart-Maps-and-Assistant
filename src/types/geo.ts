@@ -47,8 +47,25 @@ export interface GroundedReverseGeocodeResult {
 export interface GeoRagResponse {
   answer: string;
   groundingSources: GroundingSource[];
-  anchorLat: number;
-  anchorLon: number;
+  anchorLat: number | null;
+  anchorLon: number | null;
+  mode?: 'offline' | 'online';
+  answerType?: 'extractive' | 'generated';
+  retrievedCount?: number;
+  evidence?: Array<{
+    id: string;
+    title: string;
+    content: string;
+    category: string;
+    city: string;
+    source: string;
+    score: number;
+    lat: number | null;
+    lon: number | null;
+    sourceId?: string;
+    tableName?: string;
+    address?: string;
+  }>;
 }
 
 export interface RouteStop {

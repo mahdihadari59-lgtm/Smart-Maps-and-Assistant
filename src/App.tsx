@@ -124,7 +124,7 @@ export default function App() {
       const cached = loadOfflineDatabaseCache();
       if (cached && cached.length > 0) {
         setRecords(cached);
-        setDataError('ارتباط اینترنت برقرار نشد؛ داده‌ها از کش محلی SQLite (Offline Cache) بارگذاری شدند.');
+        setDataError('ارتباط اینترنت برقرار نشد؛ داده‌ها از حافظه محلی مرورگر (localStorage) بارگذاری شدند.');
       } else {
         setDataError(error instanceof Error ? error.message : 'Unable to load workspace data.');
       }
