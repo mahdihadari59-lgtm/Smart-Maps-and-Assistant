@@ -516,8 +516,9 @@ async function startServer() {
   if (!Number.isInteger(port) || port < 1 || port > 65535) {
     throw new Error('PORT must be an integer between 1 and 65535.');
   }
-  httpServer.listen(port, '0.0.0.0', () => {
-    console.log(`Hormozgan Geo Workbench listening on http://0.0.0.0:${port}`);
+  const host = process.env.HOST ?? '0.0.0.0';
+  httpServer.listen(port, host, () => {
+    console.log(`Hormozgan Geo Workbench listening on http://${host}:${port}`);
   });
 }
 

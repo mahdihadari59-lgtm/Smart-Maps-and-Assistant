@@ -4,6 +4,10 @@ set -Eeuo pipefail
 ROOT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT_DIR"
 
+PORT="${PORT:-3000}"
+HOST="${HOST:-0.0.0.0}"
+LOCAL_HOST="${LOCAL_HOST:-$HOST}"
+
 if [[ -x "$ROOT_DIR/.venv/bin/python" ]]; then
   PYTHON="$ROOT_DIR/.venv/bin/python"
 else
@@ -21,12 +25,13 @@ if ! "$PYTHON" -c 'import fastapi, httpx, uvicorn' >/dev/null 2>&1; then
 fi
 
 export PYTHONPATH="$ROOT_DIR${PYTHONPATH:+:$PYTHONPATH}"
+export PORT HOST LOCAL_HOST
 
 node --import tsx server.ts &
 frontend_pid=$!
-"$PYTHON" -m uvicorn local_knowledge.api:app --host 0.0.0.0 --port 8000 &
+"$PYTHON" -m uvicorn local_knowledge.api:app --host "$LOCAL_HOST" --port 8000 &
 api_pid=$!
-"$PYTHON" -m uvicorn local_knowledge.graph_api:app --host 0.0.0.0 --port 8001 &
+"$PYTHON" -m uvicorn local_knowledge.graph_api:app --host "$LOCAL_HOST" --port 8001 &
 graph_pid=$!
 
 cleanup() {
@@ -40,5 +45,5 @@ cleanup() {
 }
 trap cleanup EXIT INT TERM
 
-echo "HDP local stack: UI/API http://localhost:3000, offline API :8000, graph :8001"
+echo "HDP local stack: UI/API http://127.0.0.1:$PORT, offline API :8000, graph :8001"
 wait -n "$frontend_pid" "$api_pid" "$graph_pid"
