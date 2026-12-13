@@ -4,7 +4,7 @@
  */
 
 import { useMemo, useState } from 'react';
-import { Compass, Minus, Plus, RotateCcw, Layers } from 'lucide-react';
+import { Compass, Minus, Plus, RotateCcw, Layers, CloudSun, Wind } from 'lucide-react';
 import { HORMOZGAN_ANCHORS } from '../data/hormozganSeed.ts';
 import { isUnnamedRecord, projectHormozgan } from '../utils/geoRules.ts';
 import type { ComputedRoutePlan, GeoRecord } from '../types/geo.ts';
@@ -20,9 +20,7 @@ interface HormozganMapProps {
 const SVG_W = 840;
 const SVG_H = 440;
 
-// Simplified geographic coastline & island polygons projected in Hormozgan bounds
 const COASTLINE_POLYS: Array<Array<[number, number]>> = [
-  // Mainland Hormozgan coastline (west to east across Strait of Hormuz)
   [
     [28.6, 52.5],
     [28.6, 59.5],
@@ -41,7 +39,6 @@ const COASTLINE_POLYS: Array<Array<[number, number]>> = [
     [27.22, 52.85],
     [27.45, 52.5],
   ],
-  // Qeshm Island
   [
     [26.96, 56.28],
     [26.86, 56.14],
@@ -51,28 +48,24 @@ const COASTLINE_POLYS: Array<Array<[number, number]>> = [
     [26.89, 55.66],
     [26.99, 56.02],
   ],
-  // Kish Island
   [
     [26.56, 53.94],
     [26.57, 54.02],
     [26.52, 54.05],
     [26.50, 53.96],
   ],
-  // Hormuz Island
   [
     [27.09, 56.45],
     [27.07, 56.49],
     [27.04, 56.47],
     [27.06, 56.43],
   ],
-  // Larak Island
   [
     [26.88, 56.34],
     [26.87, 56.39],
     [26.83, 56.37],
     [26.84, 56.32],
   ],
-  // Lavan Island
   [
     [26.82, 53.26],
     [26.82, 53.39],
@@ -122,6 +115,16 @@ const MAP_THEMES = {
   },
 };
 
+const WEATHER_METRICS: Record<string, { temp: string; wind: string; wave: string }> = {
+  'bandar-abbas': { temp: '۳۲°C', wind: '۱۸ km/h (شمال‌شرقی)', wave: '۰.۸ متر (متوسط)' },
+  'qeshm': { temp: '۳۱°C', wind: '۲۲ km/h (غربی)', wave: '۱.۲ متر (موج‌دار)' },
+  'kish': { temp: '۳۰°C', wind: '۱۵ km/h (جنوب‌شرقی)', wave: '۰.۶ متر (آرام)' },
+  'minab': { temp: '۳۵°C', wind: '۱۲ km/h (ملایم)', wave: 'فاقد ساحل دریایی' },
+  'bandar-lengeh': { temp: '۳۱°C', wind: '۲۰ km/h (غربی)', wave: '۱.۰ متر (موج ملایم)' },
+  'hormuz': { temp: '۲۹°C', wind: '۲۵ km/h (شمال‌غربی)', wave: '۱.۴ متر (تلاطم متوسط)' },
+  'jask': { temp: '۳۳°C', wind: '۱۴ km/h (شرقی)', wave: '۰.۹ متر (عادی)' },
+};
+
 export function HormozganMap({
   records,
   selectedId,
@@ -132,6 +135,7 @@ export function HormozganMap({
   const [pan, setPan] = useState({ x: 0, y: 0 });
   const [hoveredRecord, setHoveredRecord] = useState<GeoRecord | null>(null);
   const [mapStyle, setMapStyle] = useState<'standard' | 'satellite' | 'terrain'>('standard');
+  const [showWeatherOverlay, setShowWeatherOverlay] = useState(false);
 
   const theme = MAP_THEMES[mapStyle];
   const coastPaths = useMemo(() => COASTLINE_POLYS.map(polyToPath), []);
@@ -189,14 +193,26 @@ export function HormozganMap({
         <div>
           <h2 className="text-sm font-semibold text-slate-950 flex items-center gap-2">
             <Layers className="w-4 h-4 text-teal-700" />
-            Hormozgan Coordinate Canvas &amp; Map Views
+            نقشه و مختصات هرمزگان (Hormozgan Coordinate Canvas)
           </h2>
           <p className="text-xs text-slate-500">
-            Persian Gulf &amp; Strait of Hormuz · {records.length} plotted records
+            خلیج فارس و تنگه هرمز · {records.length} رکورد ثبت شده
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          {/* Weather & Wind Overlay Toggle */}
+          <button
+            type="button"
+            onClick={() => setShowWeatherOverlay(!showWeatherOverlay)}
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors cursor-pointer ${
+              showWeatherOverlay ? 'bg-sky-600 text-white shadow-xs' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+            }`}
+          >
+            <Wind className="w-3.5 h-3.5" />
+            {showWeatherOverlay ? 'پنهان‌سازی لایه باد و هوا' : 'پایش آب‌وهوا و باد'}
+          </button>
+
           {/* Map Style Visual Toggle Component */}
           <div className="flex items-center bg-slate-100 p-1 rounded-lg text-xs font-medium">
             <button
@@ -206,7 +222,7 @@ export function HormozganMap({
                 mapStyle === 'standard' ? 'bg-white text-slate-900 shadow-xs font-semibold' : 'text-slate-600 hover:text-slate-900'
               }`}
             >
-              Standard
+              استاندارد
             </button>
             <button
               type="button"
@@ -215,7 +231,7 @@ export function HormozganMap({
                 mapStyle === 'satellite' ? 'bg-white text-slate-900 shadow-xs font-semibold' : 'text-slate-600 hover:text-slate-900'
               }`}
             >
-              Satellite
+              ماهواره
             </button>
             <button
               type="button"
@@ -224,7 +240,7 @@ export function HormozganMap({
                 mapStyle === 'terrain' ? 'bg-white text-slate-900 shadow-xs font-semibold' : 'text-slate-600 hover:text-slate-900'
               }`}
             >
-              Terrain
+              توپوگرافی
             </button>
           </div>
 
@@ -234,12 +250,12 @@ export function HormozganMap({
             className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
             <Compass className="w-3.5 h-3.5 text-teal-700" aria-hidden="true" />
-            Focus B. Abbas
+            بندرعباس
           </button>
           <div className="flex items-center border border-slate-200 rounded-lg overflow-hidden bg-white">
             <button
               type="button"
-              aria-label="Zoom out map"
+              aria-label="کوچک‌نمایی"
               onClick={() => setZoom((z) => Math.max(1, Number((z - 0.35).toFixed(2))))}
               className="p-1.5 text-slate-600 hover:bg-slate-50 cursor-pointer"
             >
@@ -250,7 +266,7 @@ export function HormozganMap({
             </span>
             <button
               type="button"
-              aria-label="Zoom in map"
+              aria-label="بزرگ‌نمایی"
               onClick={() => setZoom((z) => Math.min(3.5, Number((z + 0.35).toFixed(2))))}
               className="p-1.5 text-slate-600 hover:bg-slate-50 cursor-pointer"
             >
@@ -259,7 +275,7 @@ export function HormozganMap({
           </div>
           <button
             type="button"
-            aria-label="Reset map view"
+            aria-label="بازنشانی نما"
             onClick={resetView}
             className="p-1.5 text-slate-600 hover:bg-slate-100 border border-slate-200 rounded-lg transition-colors cursor-pointer"
           >
@@ -346,30 +362,56 @@ export function HormozganMap({
               />
             ))}
 
-            {/* City Anchor Labels */}
+            {/* City Anchor Labels & Weather Badges */}
             {HORMOZGAN_ANCHORS.map((anchor) => {
               const { x, y } = projectHormozgan(anchor.lat, anchor.lon, SVG_W, SVG_H);
-              const labelOffset =
-                anchor.id === 'bandar-abbas'
-                  ? { dx: -8, dy: -11, textAnchor: 'end' as const }
-                  : anchor.id === 'qeshm'
-                    ? { dx: -10, dy: 14, textAnchor: 'end' as const }
-                    : anchor.id === 'hormuz'
-                      ? { dx: 10, dy: 4, textAnchor: 'start' as const }
-                      : { dx: 6, dy: -6, textAnchor: 'start' as const };
+              const weather = WEATHER_METRICS[anchor.id];
               return (
-                <g key={anchor.id} pointerEvents="none">
-                  <circle cx={x} cy={y} r={2 / zoom} fill={theme.coast} />
+                <g key={anchor.id}>
+                  <circle cx={x} cy={y} r={2.5 / zoom} fill={theme.coast} />
                   <text
-                    x={x + labelOffset.dx / zoom}
-                    y={y + labelOffset.dy / zoom}
-                    textAnchor={labelOffset.textAnchor}
+                    x={x + 6 / zoom}
+                    y={y - 6 / zoom}
                     fontSize={10 / zoom}
                     fontWeight={600}
                     fill={mapStyle === 'satellite' ? '#e2e8f0' : '#1e293b'}
                   >
-                    {anchor.nameEn}
+                    {anchor.nameFa}
                   </text>
+                  {showWeatherOverlay && weather && (
+                    <g transform={`translate(${x + 6 / zoom}, ${y + 8 / zoom})`}>
+                      <rect
+                        x={0}
+                        y={0}
+                        width={90 / zoom}
+                        height={32 / zoom}
+                        rx={4 / zoom}
+                        fill="#0f172a"
+                        fillOpacity={0.85}
+                        stroke="#38bdf8"
+                        strokeWidth={0.8 / zoom}
+                      />
+                      <text
+                        x={6 / zoom}
+                        y={12 / zoom}
+                        fontSize={8 / zoom}
+                        fill="#38bdf8"
+                        fontWeight="bold"
+                        fontFamily="sans-serif"
+                      >
+                        {weather.temp} · باد {weather.wind.split(' ')[0]}
+                      </text>
+                      <text
+                        x={6 / zoom}
+                        y={23 / zoom}
+                        fontSize={7 / zoom}
+                        fill="#cbd5e1"
+                        fontFamily="sans-serif"
+                      >
+                        {weather.wave}
+                      </text>
+                    </g>
+                  )}
                 </g>
               );
             })}
@@ -477,8 +519,8 @@ export function HormozganMap({
 
         {/* Subtle Hover Tooltip */}
         {hoveredRecord && (
-          <div className="absolute top-3 right-3 bg-white/95 border border-slate-200 rounded-lg px-3 py-2 shadow-sm pointer-events-none max-w-[260px]">
-            <div className="text-xs font-semibold text-slate-900 truncate" dir="auto">
+          <div className="absolute top-3 right-3 bg-white/95 border border-slate-200 rounded-lg px-3 py-2 shadow-sm pointer-events-none max-w-[260px]" dir="auto">
+            <div className="text-xs font-semibold text-slate-900 truncate">
               {hoveredRecord.name}
             </div>
             <div className="text-[11px] font-mono tabular-nums text-slate-500 mt-0.5">
@@ -488,21 +530,21 @@ export function HormozganMap({
         )}
 
         {/* Map Legend Footer */}
-        <div className="absolute bottom-2 left-2 right-2 sm:right-auto sm:bottom-3 sm:left-3 bg-white/95 border border-slate-200 rounded-lg px-2.5 sm:px-3 py-1 sm:py-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[10px] sm:text-xs text-slate-700">
+        <div className="absolute bottom-2 left-2 right-2 sm:right-auto sm:bottom-3 sm:left-3 bg-white/95 border border-slate-200 rounded-lg px-2.5 sm:px-3 py-1 sm:py-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[10px] sm:text-xs text-slate-700" dir="rtl">
           <span className="inline-flex items-center gap-1.5">
             <span className="w-2 h-2 sm:w-2.5 sm:h-2.5 rounded-full bg-amber-600 inline-block" aria-hidden="true" />
-            Unnamed
+            بدون نام
           </span>
           <span className="inline-flex items-center gap-1.5">
             <span className="w-2 h-2 sm:w-2.5 sm:h-2.5 rounded-full bg-teal-700 inline-block" aria-hidden="true" />
-            Enriched
+            تایید شده
           </span>
           <span className="text-slate-400">|</span>
-          <span className="capitalize text-slate-600 font-medium">Style: {mapStyle}</span>
+          <span className="capitalize text-slate-600 font-medium">لایه باد: {showWeatherOverlay ? 'فعال (خلیج فارس)' : 'غیرفعال'}</span>
           {activeRoute && activeRoute.stops.length > 0 && (
             <span className="inline-flex items-center gap-1.5 font-mono tabular-nums text-teal-800 font-medium">
               <span className="w-3 sm:w-4 h-0.5 bg-teal-700 inline-block" aria-hidden="true" />
-              {activeRoute.stops.length} stops · {activeRoute.totalDistanceKm} km
+              {activeRoute.stops.length} توقف · {activeRoute.totalDistanceKm} کیلومتر
             </span>
           )}
         </div>

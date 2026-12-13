@@ -7,6 +7,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { INITIAL_HORMOZGAN_RECORDS } from './data/hormozganSeed.ts';
 import { useAuth } from './context/AuthContext.tsx';
 import { computeDatasetMetrics, isUnnamedRecord } from './utils/geoRules.ts';
+import { saveOfflineDatabaseCache, loadOfflineDatabaseCache } from './utils/offlineCache.ts';
 import { TopBar, type WorkspaceTab } from './components/TopBar.tsx';
 import { HormozganMap } from './components/HormozganMap.tsx';
 import { PoiTable, type StatusFilter, type TableFilter } from './components/PoiTable.tsx';
@@ -26,6 +27,11 @@ import { CultureView } from './components/CultureView.tsx';
 import { BusinessView } from './components/BusinessView.tsx';
 import { DatabaseView } from './components/DatabaseView.tsx';
 import { SettingsView } from './components/SettingsView.tsx';
+import { NeighborhoodView } from './components/NeighborhoodView.tsx';
+import { TranslatorView } from './components/TranslatorView.tsx';
+import { PremiumView } from './components/PremiumView.tsx';
+import { WeatherForecastView } from './components/WeatherForecastView.tsx';
+import { EmergencyView } from './components/EmergencyView.tsx';
 import { AddPoiModal } from './components/AddPoiModal.tsx';
 import type {
   ChatMessage,
@@ -37,6 +43,8 @@ import type {
 } from './types/geo.ts';
 
 function buildPreviewSeed(): GeoRecord[] {
+  const cached = loadOfflineDatabaseCache();
+  if (cached && cached.length > 0) return cached;
   return INITIAL_HORMOZGAN_RECORDS.map((item, index) => ({
     ...item,
     id: index + 1,
@@ -73,6 +81,13 @@ export default function App() {
   const [chatDraft, setChatDraft] = useState('');
   const [pendingRoutingGoal, setPendingRoutingGoal] = useState('');
 
+  // Persist records to offline SQLite local cache whenever updated
+  useEffect(() => {
+    if (records.length > 0) {
+      saveOfflineDatabaseCache(records);
+    }
+  }, [records]);
+
   const fetchAuthenticatedWorkspace = useCallback(async () => {
     const token = await getFreshToken();
     if (!token) return;
@@ -105,7 +120,14 @@ export default function App() {
         setLogs((logsData.logs || []) as EnrichmentLogEntry[]);
       }
     } catch (error: unknown) {
-      setDataError(error instanceof Error ? error.message : 'Unable to load workspace data.');
+      // Fallback to offline cached SQLite records if network fetch fails
+      const cached = loadOfflineDatabaseCache();
+      if (cached && cached.length > 0) {
+        setRecords(cached);
+        setDataError('ارتباط اینترنت برقرار نشد؛ داده‌ها از کش محلی SQLite (Offline Cache) بارگذاری شدند.');
+      } else {
+        setDataError(error instanceof Error ? error.message : 'Unable to load workspace data.');
+      }
     } finally {
       setDataLoading(false);
     }
@@ -115,7 +137,8 @@ export default function App() {
     if (user) {
       fetchAuthenticatedWorkspace();
     } else if (!authLoading) {
-      setRecords(buildPreviewSeed());
+      const cached = loadOfflineDatabaseCache();
+      setRecords(cached && cached.length > 0 ? cached : buildPreviewSeed());
       setLogs([]);
       setSelectedId(2);
       setDataError(null);
@@ -407,7 +430,7 @@ export default function App() {
         {(authError || dataError) && (
           <div
             role="alert"
-            className="text-xs text-red-700 bg-red-50 border border-red-200 rounded-xl px-4 py-3"
+            className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-xl px-4 py-3 font-medium"
           >
             {authError || dataError}
           </div>
@@ -419,6 +442,16 @@ export default function App() {
           </div>
         ) : activeTab === 'dashboard' ? (
           <DashboardView records={records} logs={logs} onNavigateTab={(tab) => setActiveTab(tab as WorkspaceTab)} />
+        ) : activeTab === 'emergency' ? (
+          <EmergencyView />
+        ) : activeTab === 'weather' ? (
+          <WeatherForecastView />
+        ) : activeTab === 'neighborhoods' ? (
+          <NeighborhoodView />
+        ) : activeTab === 'translator' ? (
+          <TranslatorView />
+        ) : activeTab === 'premium' ? (
+          <PremiumView />
         ) : activeTab === 'driving' ? (
           <DrivingView
             records={records}

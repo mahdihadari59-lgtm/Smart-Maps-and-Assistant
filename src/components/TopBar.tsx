@@ -4,10 +4,15 @@
  */
 
 import type { User } from 'firebase/auth';
-import { LogOut, Globe } from 'lucide-react';
+import { LogOut } from 'lucide-react';
 
 export type WorkspaceTab =
   | 'dashboard'
+  | 'emergency'
+  | 'weather'
+  | 'neighborhoods'
+  | 'translator'
+  | 'premium'
   | 'ai'
   | 'driving'
   | 'workbench'
@@ -41,8 +46,13 @@ export function TopBar({
   onSignIn,
   onSignOut,
 }: TopBarProps) {
-  const tabs: Array<{ id: WorkspaceTab; label: string }> = [
+  const tabs: Array<{ id: WorkspaceTab; label: string; badge?: string }> = [
     { id: 'dashboard', label: 'داشبورد هوشمند' },
+    { id: 'emergency', label: 'تماس اضطراری', badge: '115' },
+    { id: 'weather', label: 'هواشناسی و باد' },
+    { id: 'neighborhoods', label: 'پایش محله‌محور' },
+    { id: 'translator', label: 'مترجم بندری' },
+    { id: 'premium', label: 'اشتراک پرمیوم', badge: 'PRO' },
     { id: 'ai', label: 'هوش مصنوعی و RAG' },
     { id: 'driving', label: 'دستیار راننده' },
     { id: 'workbench', label: 'نقشه و ژئواینتلیجنس' },
@@ -93,13 +103,18 @@ export function TopBar({
                 key={t.id}
                 type="button"
                 onClick={() => onSelectTab(t.id)}
-                className={`px-3 py-2 rounded-xl transition-all whitespace-nowrap shrink-0 cursor-pointer ${
+                className={`px-3 py-2 rounded-xl transition-all whitespace-nowrap shrink-0 cursor-pointer inline-flex items-center gap-1.5 ${
                   isActive
                     ? 'bg-teal-700 text-white shadow-xs font-bold'
                     : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
                 }`}
               >
                 {t.label}
+                {t.badge && (
+                  <span className={`px-1.5 py-0.5 rounded text-[9px] font-extrabold ${isActive ? 'bg-white text-teal-800' : 'bg-red-100 text-red-800'}`}>
+                    {t.badge}
+                  </span>
+                )}
               </button>
             );
           })}
