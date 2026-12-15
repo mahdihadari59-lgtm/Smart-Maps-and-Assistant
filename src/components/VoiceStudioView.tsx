@@ -1,3 +1,8 @@
+/**
+ * @license
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import {
   AudioLines,
@@ -12,6 +17,7 @@ import {
   Route as RouteIcon,
   Send,
   Square,
+  Activity,
 } from 'lucide-react';
 import { GeminiChatPanel } from './GeminiChatPanel.tsx';
 import type { ChatMessage, ComputedRoutePlan, GeoRecord } from '../types/geo.ts';
@@ -93,6 +99,9 @@ export function VoiceStudioView({
   const [liveError, setLiveError] = useState<string | null>(null);
   const [liveTextNudge, setLiveTextNudge] = useState('');
 
+  // Audio spectrum visualizer bars state
+  const [spectrumBars, setSpectrumBars] = useState<number[]>([30, 60, 40, 80, 50, 70, 90, 45, 65, 35]);
+
   const wsRef = useRef<WebSocket | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const captureCtxRef = useRef<AudioContext | null>(null);
@@ -116,6 +125,17 @@ export function VoiceStudioView({
   useEffect(() => {
     micMutedRef.current = micMuted;
   }, [micMuted]);
+
+  // Animated spectrum bars when connected
+  useEffect(() => {
+    if (liveStatus !== 'connected') return;
+    const interval = setInterval(() => {
+      setSpectrumBars(
+        Array.from({ length: 12 }, () => Math.floor(20 + Math.random() * 80))
+      );
+    }, 120);
+    return () => clearInterval(interval);
+  }, [liveStatus]);
 
   const stopAllLiveResources = () => {
     activeSourcesRef.current.forEach((src) => {
@@ -417,60 +437,90 @@ export function VoiceStudioView({
   };
 
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+    <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start" dir="rtl">
       {/* Left Column: Real-Time Live Voice + Speech Transcription */}
       <div className="lg:col-span-6 space-y-6">
         {/* Panel A: Real-Time Live Voice Conversation (gemini-3.8-live) */}
         <section
           aria-label="Live Voice Conversation"
-          className="bg-white border border-slate-200 rounded-xl p-5 space-y-4"
+          className="bg-white border border-slate-200 rounded-2xl p-6 space-y-5 shadow-xs relative overflow-hidden"
         >
-          <div className="flex flex-wrap items-center justify-between gap-3">
+          {/* Smooth pulse glow background when connected */}
+          {liveStatus === 'connected' && (
+            <div className="absolute inset-0 bg-teal-500/5 animate-pulse pointer-events-none" />
+          )}
+
+          <div className="flex flex-wrap items-center justify-between gap-3 relative z-10">
             <div className="flex items-center gap-2">
-              <Radio
-                className={`w-4 h-4 ${
-                  liveStatus === 'connected' ? 'text-emerald-600' : 'text-teal-700'
-                }`}
-                aria-hidden="true"
-              />
+              <div className="relative flex items-center justify-center">
+                {liveStatus === 'connected' && (
+                  <span className="absolute w-6 h-6 rounded-full bg-emerald-400/40 animate-ping" />
+                )}
+                <Radio
+                  className={`w-5 h-5 ${
+                    liveStatus === 'connected' ? 'text-emerald-600' : 'text-teal-700'
+                  }`}
+                  aria-hidden="true"
+                />
+              </div>
               <div>
                 <h2 className="text-sm sm:text-base font-bold text-slate-900">
-                  Live Voice Conversation
+                  گفتگوی صوتی زنده (Gemini Live API)
                 </h2>
                 <p className="text-xs text-slate-500">
-                  Bidirectional 16kHz/24kHz PCM voice channel · gemini-3.8-live
+                  کانال صوتی بلادرنگ دوطرفه PCM16 · با قابلیت انیمیشن پالس و اسپکتروم صوتی
                 </p>
               </div>
             </div>
 
             <span
-              className={`text-xs font-medium ${
+              className={`text-xs font-bold px-2.5 py-1 rounded-full ${
                 liveStatus === 'connected'
-                  ? 'text-emerald-700'
+                  ? 'bg-emerald-100 text-emerald-800'
                   : liveStatus === 'connecting'
-                    ? 'text-amber-700'
-                    : 'text-slate-500'
+                    ? 'bg-amber-100 text-amber-800'
+                    : 'bg-slate-100 text-slate-600'
               }`}
             >
               {liveStatus === 'connected'
-                ? 'Live Microphone Active'
+                ? 'میکروفون زنده متصل'
                 : liveStatus === 'connecting'
-                  ? 'Connecting...'
-                  : 'Disconnected'}
+                  ? 'در حال اتصال...'
+                  : 'قطع ارتباط'}
             </span>
           </div>
 
-          <div className="flex flex-wrap items-center gap-3">
+          {/* Audio Spectrum Visualizer Bars */}
+          <div className="bg-slate-900 text-white rounded-2xl p-4 flex flex-col items-center justify-center gap-3 relative z-10">
+            <div className="flex items-center gap-1.5 h-12 w-full justify-center px-4" dir="ltr">
+              {spectrumBars.map((height, i) => (
+                <div
+                  key={i}
+                  className={`w-2 rounded-full transition-all duration-100 ${
+                    liveStatus === 'connected' ? 'bg-gradient-to-t from-teal-500 to-sky-400' : 'bg-slate-700'
+                  }`}
+                  style={{
+                    height: liveStatus === 'connected' ? `${height}%` : '15%',
+                  }}
+                />
+              ))}
+            </div>
+            <div className="text-[11px] text-slate-400 font-mono">
+              {liveStatus === 'connected' ? 'سیگنال صوتی بلادرنگ فعال است' : 'آماده شروع گفتگوی صوتی زنده'}
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-3 relative z-10">
             <div className="flex-1 min-w-[160px]">
-              <label htmlFor="live-voice-select" className="block text-xs font-medium text-slate-700 mb-1">
-                Voice Persona
+              <label htmlFor="live-voice-select" className="block text-xs font-bold text-slate-700 mb-1">
+                انتخاب لحن و صدا (Voice Persona)
               </label>
               <select
                 id="live-voice-select"
                 value={voice}
                 disabled={liveStatus !== 'disconnected'}
                 onChange={(e) => setVoice(e.target.value as LiveVoiceOption)}
-                className="w-full px-3 py-2 text-xs bg-white border border-slate-200 rounded-lg text-slate-900 disabled:opacity-60 focus:outline-none focus:ring-2 focus:ring-teal-700/20 focus:border-teal-700"
+                className="w-full px-3 py-2 text-xs bg-white border border-slate-200 rounded-xl text-slate-900 disabled:opacity-60 focus:outline-none focus:ring-2 focus:ring-teal-700/20"
               >
                 {(['Zephyr', 'Kore', 'Puck', 'Charon', 'Fenrir'] as const).map((v) => (
                   <option key={v} value={v}>
@@ -485,7 +535,7 @@ export function VoiceStudioView({
                 <button
                   type="button"
                   onClick={() => setMicMuted((m) => !m)}
-                  className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold border rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold border rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                     micMuted
                       ? 'bg-amber-50 border-amber-300 text-amber-800'
                       : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
@@ -494,12 +544,12 @@ export function VoiceStudioView({
                   {micMuted ? (
                     <>
                       <MicOff className="w-3.5 h-3.5" aria-hidden="true" />
-                      Muted
+                      میکروفون بسته
                     </>
                   ) : (
                     <>
                       <Mic className="w-3.5 h-3.5 text-teal-700" aria-hidden="true" />
-                      Mic Live
+                      میکروفون باز
                     </>
                   )}
                 </button>
@@ -508,7 +558,7 @@ export function VoiceStudioView({
               <button
                 type="button"
                 onClick={handleStartLiveSession}
-                className={`inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                className={`inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer shadow-xs ${
                   liveStatus === 'disconnected'
                     ? 'bg-teal-700 hover:bg-teal-800 text-white'
                     : 'bg-red-600 hover:bg-red-700 text-white'
@@ -517,17 +567,17 @@ export function VoiceStudioView({
                 {liveStatus === 'connecting' ? (
                   <>
                     <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
-                    Cancel
+                    لغو
                   </>
                 ) : liveStatus === 'connected' ? (
                   <>
                     <PhoneOff className="w-3.5 h-3.5" aria-hidden="true" />
-                    End Live Session
+                    پایان جلسه زنده
                   </>
                 ) : (
                   <>
                     <AudioLines className="w-3.5 h-3.5" aria-hidden="true" />
-                    Start Live Voice
+                    شروع گفتگوی صوتی زنده
                   </>
                 )}
               </button>
@@ -537,27 +587,27 @@ export function VoiceStudioView({
           {liveError && (
             <div
               role="alert"
-              className="text-xs text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-2"
+              className="text-xs text-red-700 bg-red-50 border border-red-200 rounded-xl px-3 py-2"
             >
               {liveError}
             </div>
           )}
 
           {/* Live Transcript Log */}
-          <div className="bg-slate-50 border border-slate-200 rounded-lg p-3 min-h-[160px] max-h-[220px] overflow-y-auto space-y-2">
+          <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 min-h-[160px] max-h-[220px] overflow-y-auto space-y-2 relative z-10">
             {liveLogs.length === 0 ? (
               <p className="text-xs text-slate-500 text-center py-8">
-                Start a Live Voice session to speak directly with the Hormozgan Geo Assistant in Persian or English.
+                جلسه صوتی زنده را شروع کنید تا مستقیماً با دستیار هوشمند هرمزگان به زبان فارسی گفتگو کنید.
               </p>
             ) : (
               liveLogs.map((entry) => (
                 <div key={entry.id} className="text-xs">
                   <span
-                    className={`font-semibold mr-1.5 ${
+                    className={`font-bold ml-1.5 ${
                       entry.speaker === 'you' ? 'text-slate-700' : 'text-teal-800'
                     }`}
                   >
-                    {entry.speaker === 'you' ? 'You:' : 'Assistant:'}
+                    {entry.speaker === 'you' ? 'شما:' : 'دستیار:'}
                   </span>
                   <span className="text-slate-800" dir="auto">
                     {entry.text}
@@ -568,7 +618,7 @@ export function VoiceStudioView({
           </div>
 
           {/* Optional Text Nudge While Connected */}
-          <form onSubmit={handleSendLiveText} className="flex items-center gap-2">
+          <form onSubmit={handleSendLiveText} className="flex items-center gap-2 relative z-10">
             <input
               type="text"
               value={liveTextNudge}
@@ -577,18 +627,18 @@ export function VoiceStudioView({
               dir="auto"
               placeholder={
                 liveStatus === 'connected'
-                  ? 'Send a text prompt into the active voice session...'
-                  : 'Connect Live Voice to send real-time audio or text'
+                  ? 'پیام متنی خود را در جلسه صوتی زنده ارسال کنید...'
+                  : 'برای ارسال پیام، ابتدا اتصال صوتی را برقرار کنید'
               }
-              className="flex-1 px-3 py-2 text-xs bg-white border border-slate-200 rounded-lg text-slate-900 placeholder:text-slate-400 disabled:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-teal-700/20 focus:border-teal-700"
+              className="flex-1 px-3 py-2 text-xs bg-white border border-slate-200 rounded-xl text-slate-900 placeholder:text-slate-400 disabled:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-teal-700/20"
             />
             <button
               type="submit"
               disabled={liveStatus !== 'connected' || liveTextNudge.trim().length === 0}
-              className="inline-flex items-center gap-1 px-3 py-2 text-xs font-semibold text-white bg-teal-700 hover:bg-teal-800 disabled:opacity-40 rounded-lg cursor-pointer shrink-0"
+              className="inline-flex items-center gap-1 px-3.5 py-2 text-xs font-bold text-white bg-teal-700 hover:bg-teal-800 disabled:opacity-40 rounded-xl cursor-pointer shrink-0"
             >
               <Send className="w-3.5 h-3.5" aria-hidden="true" />
-              Send
+              ارسال
             </button>
           </form>
         </section>
@@ -596,14 +646,14 @@ export function VoiceStudioView({
         {/* Panel B: Audio Transcription (gemini-3.5-transcribe) */}
         <section
           aria-label="Audio Transcription Studio"
-          className="bg-white border border-slate-200 rounded-xl p-5 space-y-4"
+          className="bg-white border border-slate-200 rounded-2xl p-6 space-y-4 shadow-xs"
         >
           <div>
             <h2 className="text-sm sm:text-base font-bold text-slate-900">
-              Audio Transcription
+              تبدیل گفتار به متن (Audio Transcription)
             </h2>
             <p className="text-xs text-slate-500 mt-0.5">
-              Record a Persian or English voice note or upload an audio clip · gemini-3.5-transcribe
+              ضبط یادداشت صوتی یا آپلود فایل صوتی · gemini-3.5-transcribe
             </p>
           </div>
 
@@ -612,7 +662,7 @@ export function VoiceStudioView({
               type="button"
               onClick={handleToggleClipRecord}
               disabled={transcribingClip}
-              className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+              className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                 recordingClip
                   ? 'bg-red-600 hover:bg-red-700 text-white'
                   : 'bg-teal-700 hover:bg-teal-800 text-white'
@@ -621,19 +671,19 @@ export function VoiceStudioView({
               {recordingClip ? (
                 <>
                   <Square className="w-3.5 h-3.5 fill-current" aria-hidden="true" />
-                  Stop Recording
+                  توقف ضبط
                 </>
               ) : (
                 <>
                   <Mic className="w-3.5 h-3.5" aria-hidden="true" />
-                  Record Audio Note
+                  ضبط یادداشت صوتی
                 </>
               )}
             </button>
 
-            <label className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer">
+            <label className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer">
               <FileAudio className="w-3.5 h-3.5 text-teal-700" aria-hidden="true" />
-              Upload Audio File
+              آپلود فایل صوتی
               <input
                 type="file"
                 accept="audio/*"
@@ -643,9 +693,9 @@ export function VoiceStudioView({
             </label>
 
             {transcribingClip && (
-              <span className="inline-flex items-center gap-1.5 text-xs text-teal-800">
+              <span className="inline-flex items-center gap-1.5 text-xs text-teal-800 font-semibold">
                 <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
-                Transcribing...
+                در حال پردازش صوت...
               </span>
             )}
           </div>
@@ -653,15 +703,15 @@ export function VoiceStudioView({
           {transcribeError && (
             <div
               role="alert"
-              className="text-xs text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-2"
+              className="text-xs text-red-700 bg-red-50 border border-red-200 rounded-xl px-3 py-2"
             >
               {transcribeError}
             </div>
           )}
 
           <div>
-            <label htmlFor="transcript-output" className="block text-xs font-medium text-slate-700 mb-1">
-              Transcript Output (Editable)
+            <label htmlFor="transcript-output" className="block text-xs font-bold text-slate-700 mb-1">
+              متن پیاده‌شده (قابل ویرایش)
             </label>
             <textarea
               id="transcript-output"
@@ -669,8 +719,8 @@ export function VoiceStudioView({
               value={transcriptText}
               onChange={(e) => setTranscriptText(e.target.value)}
               dir="auto"
-              placeholder="Transcribed Persian or English speech will appear here..."
-              className="w-full px-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-lg text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-teal-700/20 focus:border-teal-700"
+              placeholder="متن استخراج‌شده از صوت اینجا نمایش داده می‌شود..."
+              className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-teal-700/20"
             />
           </div>
 
@@ -679,34 +729,34 @@ export function VoiceStudioView({
               type="button"
               disabled={transcriptText.trim().length === 0}
               onClick={() => onSendTranscriptToRouting(transcriptText)}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-teal-700 hover:bg-teal-800 disabled:opacity-40 rounded-lg cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold text-white bg-teal-700 hover:bg-teal-800 disabled:opacity-40 rounded-xl cursor-pointer"
             >
               <RouteIcon className="w-3.5 h-3.5" aria-hidden="true" />
-              Ask Routing RAG
+              ارسال به مسیریاب RAG
             </button>
             <button
               type="button"
               disabled={transcriptText.trim().length === 0}
               onClick={() => onChatDraftChange(transcriptText)}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 disabled:opacity-40 rounded-lg cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 disabled:opacity-40 rounded-xl cursor-pointer"
             >
-              Send to Chatbot
+              ارسال به چت‌بات
             </button>
             <button
               type="button"
               disabled={transcriptText.trim().length === 0}
               onClick={handleCopyTranscript}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-600 hover:text-slate-900 disabled:opacity-40 cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-bold text-slate-600 hover:text-slate-900 disabled:opacity-40 cursor-pointer"
             >
               {copiedTranscript ? (
                 <>
                   <Check className="w-3.5 h-3.5 text-emerald-600" aria-hidden="true" />
-                  Copied
+                  کپی شد
                 </>
               ) : (
                 <>
                   <Copy className="w-3.5 h-3.5" aria-hidden="true" />
-                  Copy
+                  کپی متن
                 </>
               )}
             </button>

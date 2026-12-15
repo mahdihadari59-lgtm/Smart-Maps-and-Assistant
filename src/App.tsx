@@ -18,6 +18,7 @@ import { VoiceStudioView } from './components/VoiceStudioView.tsx';
 import { AnalyticsDashboard } from './components/AnalyticsDashboard.tsx';
 import { DashboardView } from './components/DashboardView.tsx';
 import { DrivingView } from './components/DrivingView.tsx';
+import { LiveGpsRoutingView } from './components/LiveGpsRoutingView.tsx';
 import { TrafficView } from './components/TrafficView.tsx';
 import { RoadsView } from './components/RoadsView.tsx';
 import { GraphView } from './components/GraphView.tsx';
@@ -32,6 +33,7 @@ import { TranslatorView } from './components/TranslatorView.tsx';
 import { PremiumView } from './components/PremiumView.tsx';
 import { WeatherForecastView } from './components/WeatherForecastView.tsx';
 import { EmergencyView } from './components/EmergencyView.tsx';
+import { PwaInstallBanner } from './components/PwaInstallBanner.tsx';
 import { AddPoiModal } from './components/AddPoiModal.tsx';
 import type {
   ChatMessage,
@@ -425,6 +427,7 @@ export default function App() {
         onSignIn={signInWithGoogle}
         onSignOut={signOutUser}
       />
+      <PwaInstallBanner />
 
       <main className="flex-1 max-w-[1520px] w-full mx-auto px-4 sm:px-6 py-6 space-y-6">
         {(authError || dataError) && (
@@ -461,6 +464,8 @@ export default function App() {
               setActiveTab('workbench');
             }}
           />
+        ) : activeTab === 'gps-route' ? (
+          <LiveGpsRoutingView records={records} />
         ) : activeTab === 'traffic' ? (
           <TrafficView />
         ) : activeTab === 'roads' ? (

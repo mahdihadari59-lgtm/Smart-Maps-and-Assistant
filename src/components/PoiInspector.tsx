@@ -1,3 +1,8 @@
+/**
+ * @license
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
 import { useEffect, useState, type FormEvent } from 'react';
 import {
   AlertCircle,
@@ -40,6 +45,7 @@ export function PoiInspector({
   const [address, setAddress] = useState('');
   const [description, setDescription] = useState('');
   const [city, setCity] = useState('');
+  const [isEntering, setIsEntering] = useState(false);
 
   useEffect(() => {
     if (record) {
@@ -47,6 +53,9 @@ export function PoiInspector({
       setAddress(record.address);
       setDescription(record.description);
       setCity(record.city);
+      setIsEntering(true);
+      const timer = setTimeout(() => setIsEntering(false), 300);
+      return () => clearTimeout(timer);
     }
   }, [record]);
 
@@ -54,9 +63,9 @@ export function PoiInspector({
     return (
       <aside
         aria-label="POI Record Inspector"
-        className="bg-white border border-slate-200 rounded-xl p-6 flex flex-col items-center justify-center text-center min-h-[380px]"
+        className="bg-white border border-slate-200 rounded-xl p-6 flex flex-col items-center justify-center text-center min-h-[380px] transition-all duration-300 ease-out opacity-100 hover:scale-[1.01]"
       >
-        <MapPin className="w-8 h-8 text-slate-300 mb-3" aria-hidden="true" />
+        <MapPin className="w-8 h-8 text-slate-300 mb-3 animate-pulse" aria-hidden="true" />
         <h3 className="text-sm font-semibold text-slate-900">Select a coordinate record</h3>
         <p className="text-xs text-slate-500 mt-1 max-w-[260px]">
           Click any marker on the Hormozgan map or any row in the table to inspect coordinates or enrich missing Persian metadata.
@@ -77,7 +86,9 @@ export function PoiInspector({
   return (
     <aside
       aria-label="POI Record Inspector"
-      className="bg-white border border-slate-200 rounded-xl p-5 flex flex-col gap-4"
+      className={`bg-white border border-slate-200 rounded-xl p-5 flex flex-col gap-4 shadow-xs hover:shadow-lg transition-all duration-300 ease-out transform hover:scale-[1.01] ${
+        isEntering ? 'opacity-0 translate-y-2 scale-95' : 'opacity-100 translate-y-0 scale-100'
+      }`}
     >
       {/* Header Summary */}
       <div className="flex items-start justify-between gap-3 pb-3 border-b border-slate-100">
@@ -170,7 +181,7 @@ export function PoiInspector({
             value={name}
             onChange={(e) => setName(e.target.value)}
             dir="auto"
-            className="w-full px-3 py-2 text-sm bg-white border border-slate-200 rounded-lg text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-700/20 focus:border-teal-700"
+            className="w-full px-3 py-2 text-sm bg-white border border-slate-200 rounded-lg text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-700/20 focus:border-teal-700 transition-all"
           />
         </div>
 
@@ -184,7 +195,7 @@ export function PoiInspector({
             value={city}
             onChange={(e) => setCity(e.target.value)}
             dir="auto"
-            className="w-full px-3 py-2 text-sm bg-white border border-slate-200 rounded-lg text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-700/20 focus:border-teal-700"
+            className="w-full px-3 py-2 text-sm bg-white border border-slate-200 rounded-lg text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-700/20 focus:border-teal-700 transition-all"
           />
         </div>
 
@@ -199,7 +210,7 @@ export function PoiInspector({
             onChange={(e) => setAddress(e.target.value)}
             dir="auto"
             placeholder="Pending reverse geocoding..."
-            className="w-full px-3 py-2 text-sm bg-white border border-slate-200 rounded-lg text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-teal-700/20 focus:border-teal-700"
+            className="w-full px-3 py-2 text-sm bg-white border border-slate-200 rounded-lg text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-teal-700/20 focus:border-teal-700 transition-all"
           />
         </div>
 
@@ -214,7 +225,7 @@ export function PoiInspector({
             onChange={(e) => setDescription(e.target.value)}
             dir="auto"
             placeholder="تکمیل شده از گوگل مپ..."
-            className="w-full px-3 py-2 text-sm bg-white border border-slate-200 rounded-lg text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-teal-700/20 focus:border-teal-700 resize-none"
+            className="w-full px-3 py-2 text-sm bg-white border border-slate-200 rounded-lg text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-teal-700/20 focus:border-teal-700 resize-none transition-all"
           />
         </div>
 
@@ -249,17 +260,10 @@ export function PoiInspector({
                   href={src.uri}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="block p-2.5 rounded-lg border border-slate-200 hover:border-teal-700/40 hover:bg-teal-50/40 transition-colors"
+                  className="flex items-center gap-1.5 text-xs text-teal-700 hover:text-teal-800 hover:underline truncate"
                 >
-                  <div className="flex items-center justify-between gap-2 text-xs font-medium text-teal-800">
-                    <span className="truncate" dir="auto">{src.title}</span>
-                    <ExternalLink className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                  </div>
-                  {src.snippet && (
-                    <p className="text-[11px] text-slate-500 mt-1 line-clamp-2" dir="auto">
-                      {src.snippet}
-                    </p>
-                  )}
+                  <ExternalLink className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                  <span className="truncate">{src.title}</span>
                 </a>
               ))
             ) : (
@@ -267,10 +271,10 @@ export function PoiInspector({
                 href={record.mapsUri}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center gap-1.5 text-xs font-medium text-teal-700 hover:underline"
+                className="flex items-center gap-1.5 text-xs text-teal-700 hover:text-teal-800 hover:underline truncate"
               >
-                View on Google Maps
-                <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
+                <ExternalLink className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                <span className="truncate">View on Google Maps</span>
               </a>
             )}
           </div>

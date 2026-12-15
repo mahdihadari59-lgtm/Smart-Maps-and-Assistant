@@ -15,6 +15,7 @@ export type WorkspaceTab =
   | 'premium'
   | 'ai'
   | 'driving'
+  | 'gps-route'
   | 'workbench'
   | 'traffic'
   | 'roads'
@@ -55,6 +56,7 @@ export function TopBar({
     { id: 'premium', label: 'اشتراک پرمیوم', badge: 'PRO' },
     { id: 'ai', label: 'هوش مصنوعی و RAG' },
     { id: 'driving', label: 'دستیار راننده' },
+    { id: 'gps-route', label: 'مسیریابی GPS زنده', badge: 'LIVE' },
     { id: 'workbench', label: 'نقشه و ژئواینتلیجنس' },
     { id: 'traffic', label: 'ترافیک شهری' },
     { id: 'roads', label: 'شبکه خیابان‌ها' },

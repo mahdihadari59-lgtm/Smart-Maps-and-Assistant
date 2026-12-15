@@ -3,9 +3,48 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { ShieldAlert, Video, AlertTriangle, Activity, MapPin } from 'lucide-react';
+import { useState } from 'react';
+import { ShieldAlert, Video, AlertTriangle, Bell, Radio, MapPin, CheckCircle2, AlertOctagon } from 'lucide-react';
 
 export function TrafficView() {
+  const [alertsEnabled, setAlertsEnabled] = useState(true);
+  const [dismissedAlerts, setDismissedAlerts] = useState<number[]>([]);
+
+  const realTimeAlerts = [
+    {
+      id: 1,
+      highway: 'محور مواصلاتی بندرعباس - میناب (کیلومتر ۱۲)',
+      type: 'تراکم شدید و ترافیک سنگین',
+      severity: 'بحرانی',
+      time: '۳ دقیقه پیش',
+      message: 'تراکم بالای خودروها به دلیل تردد خودروهای سنگین و کاهش سرعت میانگین به ۱۵ کیلومتر بر ساعت.',
+    },
+    {
+      id: 2,
+      highway: 'بلوار پیامبر اعظم (مسکن مهر)',
+      type: 'هشدار خطر و احتیاط',
+      severity: 'متوسط',
+      time: '۸ دقیقه پیش',
+      message: 'تزریق بار ترافیکی ساعت اوج عصرگاهی در تقاطع خیابان ابراهیمی و بلوار اصلی.',
+    },
+    {
+      id: 3,
+      highway: 'محور ساحلی بندر لنگه - مقام',
+      type: 'پدیده مه‌گرفتگی و کاهش دید افقی',
+      severity: 'پرخطر',
+      time: '۱۵ دقیقه پیش',
+      message: 'کاهش دید افقی در حاشیه سواحل غربی استان؛ رعایت فاصله طولی و سرعت مطمئنه الزامی است.',
+    },
+    {
+      id: 4,
+      highway: 'پایانه مسافربری دریایی اسکله شهید حقانی',
+      type: 'وضعیت تردد شناورها',
+      severity: 'عادی',
+      time: '۲۵ دقیقه پیش',
+      message: 'شناورهای مسافربری به مقصد قشم و هرمز با شرایط جوی پایدار در حال تردد هستند.',
+    },
+  ];
+
   const trafficCameras = [
     { id: 1, name: 'دوربین میدان انقلاب بندرعباس', status: 'آنلاین', speedAvg: 42, congestion: 'عادی', lat: 27.1832, lon: 56.2666 },
     { id: 2, name: 'دوربین بلوار ساحلی (اسکله حقانی)', status: 'آنلاین', speedAvg: 55, congestion: 'روان', lat: 27.1767, lon: 56.2793 },
@@ -21,6 +60,8 @@ export function TrafficView() {
     { zone: 'محور ساحلی جاسک - سیریک', risk: 'پرخطر', accidentsCount: 31, cameras: 3 },
   ];
 
+  const activeAlerts = realTimeAlerts.filter(a => !dismissedAlerts.includes(a.id));
+
   return (
     <div className="space-y-6" dir="rtl">
       {/* Header */}
@@ -28,14 +69,82 @@ export function TrafficView() {
         <div>
           <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-red-50 text-red-800 mb-2">
             <ShieldAlert className="w-3.5 h-3.5 text-red-600" />
-            سامانه پایش ترافیک و نقاط حادثه‌خیز (Urban Traffic Intelligence)
+            سامانه هوشمند پایش ترافیک، هشدار بلادرنگ و مخاطرات جاده‌ای هرمزگان
           </div>
-          <h2 className="text-xl font-bold text-slate-900">وضعیت زنده ترافیک، دوربین‌های نظارتی و ضریب ریسک جاده‌ای</h2>
+          <h2 className="text-xl font-bold text-slate-900">هشدارهای فوری تراکم معابر و دوربین‌های نظارتی بزرگراه‌های استان</h2>
           <p className="text-xs sm:text-sm text-slate-600 mt-1">
-            داده‌های برخط ۵۶ دوربین نظارتی و تحلیل‌های هوشمند تصادفات و تراکم معابر در استان هرمزگان.
+            سیستم اعلان بلادرنگ ترافیکی، پایش ۵۶ دوربین نظارتی و تحلیل ضریب ریسک محورهای مواصلاتی.
           </p>
         </div>
+
+        <button
+          type="button"
+          onClick={() => setAlertsEnabled(!alertsEnabled)}
+          className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-colors cursor-pointer ${
+            alertsEnabled ? 'bg-emerald-50 text-emerald-800 border border-emerald-200' : 'bg-slate-100 text-slate-600 border border-slate-200'
+          }`}
+        >
+          <Bell className={`w-4 h-4 ${alertsEnabled ? 'text-emerald-600 animate-bounce' : 'text-slate-400'}`} />
+          {alertsEnabled ? 'هشدار فشاری ترافیک (فعال)' : 'هشدار فشاری (غیرفعال)'}
+        </button>
       </div>
+
+      {/* Real-Time Push Alerts Feed */}
+      {alertsEnabled && activeAlerts.length > 0 && (
+        <div className="space-y-3">
+          <div className="flex items-center justify-between">
+            <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
+              <Radio className="w-4 h-4 text-red-600 animate-pulse" />
+              هشدارهای برخط ترافیک و مخاطرات جاده‌ای (Live Push Alerts)
+            </h3>
+            <span className="text-[11px] font-mono bg-red-100 text-red-800 px-2.5 py-0.5 rounded-full font-bold">
+              {activeAlerts.length} هشدار فعال
+            </span>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {activeAlerts.map((alert) => (
+              <div
+                key={alert.id}
+                className={`border rounded-2xl p-4 space-y-3 shadow-xs transition-all ${
+                  alert.severity === 'بحرانی'
+                    ? 'bg-red-50/70 border-red-200 text-red-950'
+                    : alert.severity === 'پرخطر'
+                    ? 'bg-amber-50/70 border-amber-200 text-amber-950'
+                    : 'bg-white border-slate-200 text-slate-900'
+                }`}
+              >
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <AlertOctagon className={`w-4 h-4 ${alert.severity === 'بحرانی' ? 'text-red-600' : 'text-amber-600'}`} />
+                    <span className="text-xs font-bold">{alert.type}</span>
+                  </div>
+                  <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-white/80 border border-slate-200/60 text-slate-600">
+                    {alert.time}
+                  </span>
+                </div>
+
+                <div className="text-xs font-bold text-slate-900 flex items-center gap-1.5">
+                  <MapPin className="w-3.5 h-3.5 text-teal-700" />
+                  {alert.highway}
+                </div>
+
+                <p className="text-xs text-slate-700 leading-relaxed">{alert.message}</p>
+
+                <div className="flex items-center justify-end pt-1">
+                  <button
+                    type="button"
+                    onClick={() => setDismissedAlerts([...dismissedAlerts, alert.id])}
+                    className="text-[11px] font-semibold text-slate-500 hover:text-slate-900 px-2 py-1 rounded bg-white/80 border border-slate-200 cursor-pointer"
+                  >
+                    تایید و بستن هشدار
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* Traffic Cameras Grid */}
       <div className="space-y-4">

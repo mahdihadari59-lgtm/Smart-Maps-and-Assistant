@@ -4,7 +4,7 @@
  */
 
 import { useState } from 'react';
-import { Building2, Navigation, MapPin, ShieldAlert, Sparkles } from 'lucide-react';
+import { Building2, Navigation, MapPin, ShieldAlert, Sparkles, Clock, Car, ParkingSquare } from 'lucide-react';
 
 export function NeighborhoodView() {
   const [selectedCity, setSelectedCity] = useState<'bandar-abbas' | 'payambar-azam' | 'qeshm' | 'kish' | 'minab' | 'lengeh'>('payambar-azam');
@@ -17,33 +17,33 @@ export function NeighborhoodView() {
     { name: 'سایت تاکسیرانی و حمل‌ونقل', type: 'ترابری', desc: 'پایانه تاکسی و خطوط درون‌شهری مسکن مهر' },
     { name: 'سایت درخت سبز', type: 'مسکونی', desc: 'محله مسکونی پرتردد با بازارچه‌های محلی فعال' },
     { name: 'سایت‌های دریاپیشگان، هنگام، لاوان و هرمز', type: 'تعاونی مسکن ساحلی', desc: 'مجتمع‌های مسکونی تعاونی کارکنان دریایی و بندری' },
-    { name: 'مجتمع تجاری-مسکونی گامبرون', type: 'تجاری', desc: 'م مرکز تجاری شاخص و معروف در حاشیه بلوار اصلی' },
+    { name: 'مجتمع تجاری-مسکونی گامبرون', type: 'تجاری', desc: 'مرکز تجاری شاخص و معروف در حاشیه بلوار اصلی' },
     { name: 'بوستان نخل', type: 'فضای سبز و تفریحی', desc: 'بزرگ‌ترین بوستان و فضای تفریحی شهرک پیامبر اعظم' },
   ];
 
   const districtsData = {
     'bandar-abbas': [
-      { name: 'منطقه ۱ (مرکز، گلشهر، امام خمینی)', safety: '۹۲٪', traffic: 'متوسط', cameras: 18, risk: 'عادی', patrols: 4 },
-      { name: 'منطقه ۲ (غرب، سنگی، نخیلک، پناهگاه)', safety: '۸۵٪', traffic: 'روان', cameras: 14, risk: 'عادی', patrols: 3 },
-      { name: 'منطقه ۳ (شرق، سورو، گلستان، بلوار غدیر)', safety: '۸۸٪', traffic: 'روان', cameras: 16, risk: 'عادی', patrols: 5 },
-      { name: 'منطقه ۴ (شمال، شهرک پیامبر اعظم، فرودگاه)', safety: '۷۹٪', traffic: 'نیمه‌سنگین', cameras: 12, risk: 'پرتردد', patrols: 3 },
+      { name: 'منطقه ۱ (مرکز، گلشهر، امام خمینی)', safety: '۹۲٪', traffic: 'متوسط', rushHours: '۱۱ الی ۱۳ و ۱۸ الی ۲۱', parking: 'پارکینگ طبقاتی ستاره جنوب و حاشیه بلوار امام' },
+      { name: 'منطقه ۲ (غرب، سنگی، نخیلک، پناهگاه)', safety: '۸۵٪', traffic: 'روان', rushHours: '۷ الی ۸:۳۰ و ۱۹ الی ۲۰:۳۰', parking: 'محوطه‌های باز اسکله صیادی و خیابان سنگی' },
+      { name: 'منطقه ۳ (شرق، سورو، گلستان، بلوار غدیر)', safety: '۸۸٪', traffic: 'روان', rushHours: '۱۷ الی ۲۱ (ساحل)', parking: 'پارکینگ‌های حاشیه پارک ساحلی غدیر و پلاژ بانوان' },
+      { name: 'منطقه ۴ (شمال، شهرک پیامبر اعظم، فرودگاه)', safety: '۷۹٪', traffic: 'نیمه‌سنگین', rushHours: '۷ الی ۹ و ۱۶ الی ۱۹', parking: 'محوطه تجاری گامبرون و پارکینگ بازارچه‌های ابراهیمی' },
     ],
     'qeshm': [
-      { name: 'مرکز شهر قشم (بازارها و اسکله)', safety: '۹۴٪', traffic: 'روان', cameras: 10, risk: 'عادی', patrols: 3 },
-      { name: 'درگهان (قطب تجاری و پاساژها)', safety: '۹۰٪', traffic: 'سنگین', cameras: 12, risk: 'پرتردد', patrols: 4 },
-      { name: 'محور طبل و حرا', safety: '۸۸٪', traffic: 'روان', cameras: 6, risk: 'عادی', patrols: 2 },
+      { name: 'مرکز شهر قشم (بازارها و اسکله)', safety: '۹۴٪', traffic: 'روان', rushHours: '۱۰ الی ۱۳ و ۱۷ الی ۲۱', parking: 'پارکینگ عمومی بازار ستاره و اسکله شهید ذاکری' },
+      { name: 'درگهان (قطب تجاری و پاساژها)', safety: '۹۰٪', traffic: 'سنگین', rushHours: '۹ الی ۱۴ و ۱۸ الی ۲۲', parking: 'پارکینگ اختصاصی مجتمع‌های تجاری دوالف و دریا' },
+      { name: 'محور طبل و حرا', safety: '۸۸٪', traffic: 'روان', rushHours: '۱۰ الی ۱۵', parking: 'محوطه اسکله گردشگری حرا' },
     ],
     'kish': [
-      { name: 'بلوار ساحلی و اسکله تفریحی', safety: '۹۸٪', traffic: 'روان', cameras: 20, risk: 'عادی', patrols: 6 },
-      { name: 'شهر تاریخی حریره و سفین', safety: '۹۶٪', traffic: 'روان', cameras: 8, risk: 'عادی', patrols: 2 },
+      { name: 'بلوار ساحلی و اسکله تفریحی', safety: '۹۸٪', traffic: 'روان', rushHours: '۱۸ الی ۲۳', parking: 'پارکینگ عمومی اسکله تفریحی و بازار ونوس' },
+      { name: 'شهر تاریخی حریره و سفین', safety: '۹۶٪', traffic: 'روان', rushHours: '۱۶ الی ۱۹', parking: 'محوطه ورودی مجموعه باستانی' },
     ],
     'minab': [
-      { name: 'باغ‌های مرکبات و پنج‌شنبه بازار', safety: '۸۷٪', traffic: 'متوسط', cameras: 8, risk: 'عادی', patrols: 2 },
-      { name: 'بافت مرکزی و بلوار امام', safety: '۸۴٪', traffic: 'متوسط', cameras: 7, risk: 'عادی', patrols: 2 },
+      { name: 'باغ‌های مرکبات و پنج‌شنبه بازار', safety: '۸۷٪', traffic: 'متوسط', rushHours: '۸ الی ۱۲ (پنج‌شنبه‌ها)', parking: 'محوطه اطراف بازار سنتی و بلوار ساحلی' },
+      { name: 'بافت مرکزی و بلوار امام', safety: '۸۴٪', traffic: 'متوسط', rushHours: '۱۱ الی ۱۳ و ۱۸ الی ۲۰', parking: 'حاشیه بلوار امام خمینی' },
     ],
     'lengeh': [
-      { name: 'بندر تاریخی لنگه و بافت قدیم', safety: '۹۱٪', traffic: 'روان', cameras: 9, risk: 'عادی', patrols: 3 },
-      { name: 'محور گمرک و بنادر صیادی', safety: '۸۹٪', traffic: 'روان', cameras: 6, risk: 'عادی', patrols: 2 },
+      { name: 'بندر تاریخی لنگه و بافت قدیم', safety: '۹۱٪', traffic: 'روان', rushHours: '۱۰ الی ۱۲ و ۱۸ الی ۲۰', parking: 'محوطه گمرک و بازار قدیم' },
+      { name: 'محور گمرک و بنادر صیادی', safety: '۸۹٪', traffic: 'روان', rushHours: '۷ الی ۹', parking: 'محوطه اسکله تجاری' },
     ],
   };
 
@@ -54,11 +54,11 @@ export function NeighborhoodView() {
         <div>
           <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-teal-50 text-teal-800 mb-2">
             <Building2 className="w-3.5 h-3.5 text-teal-700" />
-            پایش محله‌محور و شهرک پیامبر اعظم (مسکن مهر)
+            پایش محله‌محور، ساعات اوج ترافیک و پارکینگ‌ها
           </div>
-          <h2 className="text-xl font-bold text-slate-900">مدیریت و شناخت دقیق معابر، سایت‌ها و تعاونی‌های مسکن بندرعباس</h2>
+          <h2 className="text-xl font-bold text-slate-900">گزارش‌های بلادرنگ ترافیک شهری، پیک تردد و مکان‌های پارک خودرو</h2>
           <p className="text-xs sm:text-sm text-slate-600 mt-1">
-            اطلاعات جامع شریان‌های اصلی (بلوار پیامبر اعظم، خیابان ابراهیمی و غیبی) و سایت‌های تخصصی مسکن مهر.
+            اطلاعات دقیق محلات بندرعباس، شهرک پیامبر اعظم و شهرستان‌های استان هرمزگان.
           </p>
         </div>
 
@@ -108,24 +108,22 @@ export function NeighborhoodView() {
           <div className="bg-gradient-to-l from-teal-900 to-slate-900 text-white rounded-2xl p-6 space-y-3">
             <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-teal-800 text-teal-200">
               <Sparkles className="w-3.5 h-3.5" />
-              شریان‌های اصلی مواصلاتی شهرک پیامبر اعظم
+              ساعات اوج ترافیک و پارکینگ‌های شهرک پیامبر اعظم (مسکن مهر)
             </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3 pt-2 text-xs">
-              <div className="bg-white/10 p-3 rounded-xl border border-white/10">
-                <div className="font-bold text-teal-300">بلوار پیامبر اعظم (ص)</div>
-                <div className="text-[11px] text-slate-300 mt-1">بزرگراه اصلی مواصلاتی کل منطقه</div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2 text-xs">
+              <div className="bg-white/10 p-4 rounded-xl border border-white/10 space-y-1">
+                <div className="font-bold text-teal-300 flex items-center gap-1.5">
+                  <Clock className="w-4 h-4 text-amber-400" />
+                  ساعات اوج تردد (Rush Hours)
+                </div>
+                <div className="text-slate-200">صبح‌ها ۷ الی ۹ (سرویس‌های مدارس و کارمندان) و عصرها ۱۷ الی ۲۱ (بازارچه‌های خیابان ابراهیمی و بوستان نخل).</div>
               </div>
-              <div className="bg-white/10 p-3 rounded-xl border border-white/10">
-                <div className="font-bold text-teal-300">خیابان ابراهیمی</div>
-                <div className="text-[11px] text-slate-300 mt-1">اصلی‌ترین مرکز بازارچه‌ها و مغازه‌ها</div>
-              </div>
-              <div className="bg-white/10 p-3 rounded-xl border border-white/10">
-                <div className="font-bold text-teal-300">خیابان غیبی (محمد غیبی)</div>
-                <div className="text-[11px] text-slate-300 mt-1">معبر عریض و متقاطع کلیدی شهرک</div>
-              </div>
-              <div className="bg-white/10 p-3 rounded-xl border border-white/10">
-                <div className="font-bold text-teal-300">بلوار هرمز</div>
-                <div className="text-[11px] text-slate-300 mt-1">شاهراه شرقی و جنوب‌شرقی مسکن مهر</div>
+              <div className="bg-white/10 p-4 rounded-xl border border-white/10 space-y-1">
+                <div className="font-bold text-teal-300 flex items-center gap-1.5">
+                  <ParkingSquare className="w-4 h-4 text-sky-400" />
+                  مکان‌های مناسب پارک خودرو
+                </div>
+                <div className="text-slate-200">محوطه مجتمع تجاری گامبرون، حاشیه عریض بلوار پیامبر اعظم و پارکینگ‌های باز بوستان نخل.</div>
               </div>
             </div>
           </div>
@@ -157,18 +155,14 @@ export function NeighborhoodView() {
                 </span>
               </div>
 
-              <div className="grid grid-cols-3 gap-2 text-center text-xs">
-                <div className="bg-slate-50 p-2.5 rounded-xl border border-slate-100">
-                  <div className="text-slate-500 text-[11px]">وضعیت ترافیک</div>
-                  <div className="font-bold text-slate-900 mt-1">{d.traffic}</div>
+              <div className="space-y-2 text-xs text-slate-700 pt-2 border-t border-slate-100">
+                <div className="flex items-center gap-2">
+                  <Clock className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                  <span><strong>ساعات اوج ترافیک:</strong> {d.rushHours}</span>
                 </div>
-                <div className="bg-slate-50 p-2.5 rounded-xl border border-slate-100">
-                  <div className="text-slate-500 text-[11px]">دوربین‌های فعال</div>
-                  <div className="font-bold font-mono text-teal-700 mt-1">{d.cameras} دستگاه</div>
-                </div>
-                <div className="bg-slate-50 p-2.5 rounded-xl border border-slate-100">
-                  <div className="text-slate-500 text-[11px]">تیم‌های گشت</div>
-                  <div className="font-bold font-mono text-indigo-700 mt-1">{d.patrols} تیم</div>
+                <div className="flex items-center gap-2">
+                  <ParkingSquare className="w-3.5 h-3.5 text-teal-700 shrink-0" />
+                  <span><strong>پارکینگ‌های مناسب:</strong> {d.parking}</span>
                 </div>
               </div>
             </div>
