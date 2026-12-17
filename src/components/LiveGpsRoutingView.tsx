@@ -45,8 +45,10 @@ export function LiveGpsRoutingView({ records }: LiveGpsRoutingViewProps) {
   const speakInstruction = (text: string) => {
     setSpeechLog(text);
     if (voiceAssistantActive && 'speechSynthesis' in window) {
+      window.speechSynthesis.cancel(); // Stop any ongoing speech
       const utterance = new SpeechSynthesisUtterance(text);
       utterance.lang = 'fa-IR';
+      utterance.rate = 0.95;
       window.speechSynthesis.speak(utterance);
     }
   };
@@ -55,13 +57,16 @@ export function LiveGpsRoutingView({ records }: LiveGpsRoutingViewProps) {
     if (!selectedDestination) return;
     setIsNavigating(true);
     setGpsActive(true);
-    speakInstruction(`مسیریابی زنده به سمت ${selectedDestination.name} آغاز شد. لطفاً در مسیر بلوار اصلی حرکت کنید.`);
+
+    // Comprehensive safety recommendations and road condition audio broadcast on start
+    const safetyBroadcast = `مسیریابی زنده به سمت ${selectedDestination.name} آغاز شد. توصیه‌های ایمنی سفر در محورهای استان هرمزگان: بستن کمربند ایمنی، رعایت فاصله طولی در محورهای ساحلی، توجه به اخطارهای دوربین‌های کنترل سرعت، و احتیاط در محدوده‌های حادثه‌خیز بندرعباس به میناب. وضعیت جاده‌ها: ترافیک روان، هوا پایدار و سرعت مجاز برقرار است.`;
+    speakInstruction(safetyBroadcast);
   };
 
   const stopNavigation = () => {
     setIsNavigating(false);
     setGpsActive(false);
-    speakInstruction('مسیریابی به پایان رسید.');
+    speakInstruction('مسیریابی به پایان رسید. از رعایت قوانین رانندگی سپاسگزاریم.');
   };
 
   return (
@@ -75,7 +80,7 @@ export function LiveGpsRoutingView({ records }: LiveGpsRoutingViewProps) {
           </div>
           <h2 className="text-xl font-bold text-slate-900">ناوبری هوشمند آنلاین با دستیار صوتی رانندگی روی نقشه هرمزگان</h2>
           <p className="text-xs sm:text-sm text-slate-600 mt-1">
-            ردیابی موقعیت جغرافیایی زنده، اعلام هشدار صوتی پیچ‌ها، دوربین‌های کنترل سرعت و راهنمای لحظه‌ای.
+            پخش خودکار صوتی توصیه‌های ایمنی و وضعیت جاده‌ها، ردیابی زنده و راهنمای لحظه‌ای.
           </p>
         </div>
 
@@ -140,7 +145,7 @@ export function LiveGpsRoutingView({ records }: LiveGpsRoutingViewProps) {
                   className="flex-1 inline-flex items-center justify-center gap-2 px-4 py-3 bg-teal-700 hover:bg-teal-800 text-white font-bold rounded-xl text-xs transition-colors shadow-sm cursor-pointer"
                 >
                   <Play className="w-4 h-4 fill-current" />
-                  شروع مسیریابی صوتی
+                  شروع مسیریابی و پخش توصیه‌های ایمنی
                 </button>
               ) : (
                 <button
@@ -176,7 +181,10 @@ export function LiveGpsRoutingView({ records }: LiveGpsRoutingViewProps) {
             </div>
 
             <div className="bg-white/10 border border-white/10 rounded-xl p-3.5 space-y-2">
-              <div className="text-[11px] text-teal-300 font-medium">آخرین راهنمایی صوتی دستیار:</div>
+              <div className="text-[11px] text-teal-300 font-medium flex items-center gap-1.5">
+                <Volume2 className="w-3.5 h-3.5 animate-bounce" />
+                پخش صوتی خودکار توصیه‌ها و وضعیت جاده:
+              </div>
               <p className="text-xs text-slate-100 leading-relaxed font-medium">{speechLog}</p>
             </div>
 
