@@ -1,0 +1,46 @@
+[
+  {
+    "id": 1,
+    "title": "نوای دریا",
+    "artist": "حسن زنگنه",
+    "cover": "assets/cover1.jpg",
+    "file": "assets/track1.mp3",
+    "category": "دریایی",
+    "duration": "3:45",
+    "likes": 1247,
+    "plays": 8452
+  },
+  {
+    "id": 4,
+    "title": "ساحل آرام",
+    "artist": "ناصر عبدی",
+    "cover": "assets/cover4.jpg",
+    "file": "assets/track4.mp3",
+    "category": "دریایی",
+    "duration": "5:10",
+    "likes": 2034,
+    "plays": 15289
+  },
+  {
+    "id": 6,
+    "title": "لاله دریایی",
+    "artist": "محمد دریانورد",
+    "cover": "assets/cover6.jpg",
+    "file": "assets/track6.mp3",
+    "category": "دریایی",
+    "duration": "3:50",
+    "likes": 945,
+    "plays": 7341
+  },
+  {
+    "title": "اسکله شهید حقانی",
+    "category": "دریایی",
+    "subcategory": "اسکله",
+    "content": "مبدا اصلی شناورهای مسافری قشم و هرمز.",
+    "keywords": "اسکله,قشم,هرمز,شناور",
+    "priority": 5,
+    "city": "بندرعباس",
+    "lat": 27.166,
+    "lon": 56.204
+  }
+]

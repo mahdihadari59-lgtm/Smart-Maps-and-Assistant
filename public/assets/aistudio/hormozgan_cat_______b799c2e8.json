@@ -1,0 +1,46 @@
+[
+  {
+    "id": "goal_road_safety",
+    "title": "ایمنی جاده‌ای",
+    "description": "افزایش ایمنی و کاهش تصادفات جاده‌ای",
+    "category": "ایمنی",
+    "target": 50,
+    "unit": "درصد کاهش تصادفات",
+    "deadline": "1406",
+    "actions": [
+      {
+        "id": "action_safety_tip",
+        "title": "اشتراک نکته ایمنی",
+        "description": "یک نکته ایمنی رانندگی را به اشتراک بگذارید",
+        "command": "/safety_tip",
+        "impact": 5,
+        "cooldown": 3600
+      },
+      {
+        "id": "action_report_hazard",
+        "title": "گزارش نقطه خطرناک",
+        "description": "نقاط حادثه‌خیز را گزارش دهید",
+        "command": "/report_hazard",
+        "impact": 20,
+        "cooldown": 86400
+      }
+    ],
+    "rewards": {
+      "bronze": {
+        "threshold": 30,
+        "title": "راننده هوشیار",
+        "badge": "⚠️"
+      },
+      "silver": {
+        "threshold": 100,
+        "title": "محافظ جاده",
+        "badge": "🛡️"
+      },
+      "gold": {
+        "threshold": 250,
+        "title": "قهرمان ایمنی",
+        "badge": "🏅"
+      }
+    }
+  }
+]

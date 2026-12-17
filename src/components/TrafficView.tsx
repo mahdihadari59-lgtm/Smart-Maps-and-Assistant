@@ -4,11 +4,13 @@
  */
 
 import { useState } from 'react';
-import { ShieldAlert, Video, AlertTriangle, Bell, Radio, MapPin, CheckCircle2, AlertOctagon } from 'lucide-react';
+import { ShieldAlert, Video, AlertTriangle, Bell, Radio, MapPin, CheckCircle2, AlertOctagon, TrendingUp, Calendar, Download, FileText } from 'lucide-react';
 
 export function TrafficView() {
   const [alertsEnabled, setAlertsEnabled] = useState(true);
   const [dismissedAlerts, setDismissedAlerts] = useState<number[]>([]);
+  const [selectedHighway, setSelectedHighway] = useState<'bandar-minab' | 'payambar-azam' | 'sahel-lengeh'>('bandar-minab');
+  const [exportNotice, setExportNotice] = useState<string | null>(null);
 
   const realTimeAlerts = [
     {
@@ -60,7 +62,70 @@ export function TrafficView() {
     { zone: 'محور ساحلی جاسک - سیریک', risk: 'پرخطر', accidentsCount: 31, cameras: 3 },
   ];
 
+  // Hourly congestion forecast data (00:00 to 23:00)
+  const hourlyForecast = [
+    { hour: '06:00', load: 35, level: 'روان' },
+    { hour: '08:00', load: 85, level: 'سنگین (پیک صبح)' },
+    { hour: '10:00', load: 45, level: 'عادی' },
+    { hour: '12:00', load: 60, level: 'نیمه‌سنگین' },
+    { hour: '14:00', load: 50, level: 'عادی' },
+    { hour: '16:00', load: 70, level: 'نیمه‌سنگین' },
+    { hour: '18:00', load: 92, level: 'بحرانی (پیک عصر)' },
+    { hour: '20:00', load: 65, level: 'متوسط' },
+    { hour: '22:00', load: 30, level: 'روان' },
+  ];
+
+  // Historical heatmap data (Days vs Peak Slots)
+  const heatmapDays = [
+    { day: 'شنبه', slots: [20, 85, 40, 55, 90, 45] },
+    { day: 'یکشنبه', slots: [15, 80, 35, 50, 85, 40] },
+    { day: 'دوشنبه', slots: [25, 88, 45, 60, 92, 50] },
+    { day: 'سه‌شنبه', slots: [20, 82, 38, 52, 88, 42] },
+    { day: 'چهارشنبه', slots: [30, 95, 50, 70, 98, 60] },
+    { day: 'پنج‌شنبه', slots: [40, 70, 65, 80, 75, 55] },
+    { day: 'جمعه', slots: [10, 25, 45, 60, 50, 30] },
+  ];
+
+  const slotLabels = ['07:00 (صبح)', '09:00 (پیک)', '12:00 (ظهر)', '15:00 (عصر)', '18:00 (پیک مغرب)', '21:00 (شب)'];
+
   const activeAlerts = realTimeAlerts.filter(a => !dismissedAlerts.includes(a.id));
+
+  // Export handlers for Governorate & Transportation Department
+  const handleExportExcel = () => {
+    let csvContent = '\uFEFF"گزارش تحلیلی ترافیک و حمل و نقل استان هرمزگان - فرمانداری"\n\n';
+    csvContent += '"بخش اول: پیش‌بینی بار ترافیکی ساعتی"\n"ساعت","بار ترافیکی (%)","سطح تراکم"\n';
+    hourlyForecast.forEach(item => {
+      csvContent += `"${item.hour}","${item.load}%","${item.level}"\n`;
+    });
+
+    csvContent += '\n"بخش دوم: دوربین‌های پایش ترافیک"\n"نام دوربین","وضعیت","سرعت متوسط (km/h)","تراکم"\n';
+    trafficCameras.forEach(cam => {
+      csvContent += `"${cam.name}","${cam.status}","${cam.speedAvg}","${cam.congestion}"\n`;
+    });
+
+    csvContent += '\n"بخش سوم: نقاط حادثه‌خیز استان"\n"محور و محدوده","سطح ریسک","حوادث سالانه","دوربین‌های فعال"\n';
+    accidentHotspots.forEach(h => {
+      csvContent += `"${h.zone}","${h.risk}","${h.accidentsCount}","${h.cameras}"\n`;
+    });
+
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.setAttribute('href', url);
+    link.setAttribute('download', `Hormozgan_Traffic_Report_${Date.now()}.csv`);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+
+    setExportNotice('گزارش تحلیلی ترافیک با موفقیت به فرمت اکسل (CSV) صادر شد.');
+    setTimeout(() => setExportNotice(null), 4000);
+  };
+
+  const handleExportPDF = () => {
+    window.print();
+    setExportNotice('درخواست چاپ و صدور نسخه رسمی PDF گزارش ترافیک ارسال شد.');
+    setTimeout(() => setExportNotice(null), 4000);
+  };
 
   return (
     <div className="space-y-6" dir="rtl">
@@ -69,24 +134,157 @@ export function TrafficView() {
         <div>
           <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-red-50 text-red-800 mb-2">
             <ShieldAlert className="w-3.5 h-3.5 text-red-600" />
-            سامانه هوشمند پایش ترافیک، هشدار بلادرنگ و مخاطرات جاده‌ای هرمزگان
+            سامانه پیش‌بینی هوشمند تراکم و تحلیل تاریخی ترافیک هرمزگان
           </div>
-          <h2 className="text-xl font-bold text-slate-900">هشدارهای فوری تراکم معابر و دوربین‌های نظارتی بزرگراه‌های استان</h2>
+          <h2 className="text-xl font-bold text-slate-900">پیش‌بینی پیشرفته بار ترافیکی معابر و نقشه‌های حرارتی ساعات اوج تردد</h2>
           <p className="text-xs sm:text-sm text-slate-600 mt-1">
-            سیستم اعلان بلادرنگ ترافیکی، پایش ۵۶ دوربین نظارتی و تحلیل ضریب ریسک محورهای مواصلاتی.
+            ویژه فرمانداری و سازمان حمل و نقل جاده‌ای استان هرمزگان — گزارش‌های تحلیلی، پایش دوربین‌ها و خروجی‌های رسمی.
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={() => setAlertsEnabled(!alertsEnabled)}
-          className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-colors cursor-pointer ${
-            alertsEnabled ? 'bg-emerald-50 text-emerald-800 border border-emerald-200' : 'bg-slate-100 text-slate-600 border border-slate-200'
-          }`}
-        >
-          <Bell className={`w-4 h-4 ${alertsEnabled ? 'text-emerald-600 animate-bounce' : 'text-slate-400'}`} />
-          {alertsEnabled ? 'هشدار فشاری ترافیک (فعال)' : 'هشدار فشاری (غیرفعال)'}
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={handleExportExcel}
+            className="inline-flex items-center gap-1.5 px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-xl transition shadow-sm cursor-pointer"
+          >
+            <Download className="w-4 h-4" />
+            خروجی اکسل (Excel / CSV)
+          </button>
+
+          <button
+            type="button"
+            onClick={handleExportPDF}
+            className="inline-flex items-center gap-1.5 px-4 py-2 bg-teal-700 hover:bg-teal-800 text-white text-xs font-bold rounded-xl transition shadow-sm cursor-pointer"
+          >
+            <FileText className="w-4 h-4" />
+            گزارش رسمی PDF (چاپ)
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setAlertsEnabled(!alertsEnabled)}
+            className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-colors cursor-pointer ${
+              alertsEnabled ? 'bg-emerald-50 text-emerald-800 border border-emerald-200' : 'bg-slate-100 text-slate-600 border border-slate-200'
+            }`}
+          >
+            <Bell className={`w-4 h-4 ${alertsEnabled ? 'text-emerald-600 animate-bounce' : 'text-slate-400'}`} />
+            {alertsEnabled ? 'هشدار فشاری (فعال)' : 'هشدار فشاری (غیرفعال)'}
+          </button>
+        </div>
+      </div>
+
+      {exportNotice && (
+        <div className="bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs px-4 py-3 rounded-xl flex items-center justify-between">
+          <span className="font-semibold">{exportNotice}</span>
+          <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+        </div>
+      )}
+
+      {/* Advanced Congestion Forecasting Charts Section */}
+      <div className="bg-white border border-slate-200 rounded-2xl p-6 space-y-6 shadow-xs">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div>
+            <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
+              <TrendingUp className="w-4 h-4 text-teal-700" />
+              نمودار پیش‌بینی بار ترافیکی ساعتی بزرگراه‌های استان (24-Hour Forecast)
+            </h3>
+            <p className="text-xs text-slate-500 mt-0.5">برآورد لحظه‌ای تراکم بر اساس مدل هوش مصنوعی ترافیک هرمزگان</p>
+          </div>
+
+          <div className="flex items-center bg-slate-100 p-1 rounded-xl text-xs font-medium">
+            <button
+              type="button"
+              onClick={() => setSelectedHighway('bandar-minab')}
+              className={`px-3 py-1.5 rounded-lg transition-colors cursor-pointer ${
+                selectedHighway === 'bandar-minab' ? 'bg-teal-700 text-white shadow-xs font-bold' : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              مواصلاتی بندرعباس - میناب
+            </button>
+            <button
+              type="button"
+              onClick={() => setSelectedHighway('payambar-azam')}
+              className={`px-3 py-1.5 rounded-lg transition-colors cursor-pointer ${
+                selectedHighway === 'payambar-azam' ? 'bg-white text-slate-900 shadow-xs font-bold' : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              بلوار پیامبر اعظم
+            </button>
+            <button
+              type="button"
+              onClick={() => setSelectedHighway('sahel-lengeh')}
+              className={`px-3 py-1.5 rounded-lg transition-colors cursor-pointer ${
+                selectedHighway === 'sahel-lengeh' ? 'bg-white text-slate-900 shadow-xs font-bold' : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              ساحلی لنگه
+            </button>
+          </div>
+        </div>
+
+        {/* Visual Bar / Line Chart Simulation */}
+        <div className="grid grid-cols-3 sm:grid-cols-5 md:grid-cols-9 gap-3 pt-2">
+          {hourlyForecast.map((item, idx) => (
+            <div key={idx} className="bg-slate-50 border border-slate-200 rounded-xl p-3 flex flex-col items-center justify-between text-center gap-3">
+              <span className="text-[11px] font-mono font-bold text-slate-700">{item.hour}</span>
+              <div className="w-full bg-slate-200 h-28 rounded-lg overflow-hidden flex items-end justify-center p-1">
+                <div
+                  className={`w-full rounded-md transition-all duration-500 ${
+                    item.load > 80 ? 'bg-red-500' : item.load > 60 ? 'bg-amber-500' : 'bg-teal-600'
+                  }`}
+                  style={{ height: `${item.load}%` }}
+                ></div>
+              </div>
+              <div className="space-y-0.5">
+                <span className="text-xs font-bold font-mono text-slate-900">{item.load}%</span>
+                <div className="text-[10px] text-slate-500 truncate max-w-[70px]">{item.level}</div>
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      {/* Historical Rush-Hour Heatmaps Section */}
+      <div className="bg-white border border-slate-200 rounded-2xl p-6 space-y-4 shadow-xs">
+        <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
+          <Calendar className="w-4 h-4 text-amber-600" />
+          نقشه حرارتی تاریخی ساعات اوج تردد هفتگی (Historical Rush-Hour Heatmap)
+        </h3>
+        <p className="text-xs text-slate-500">ماتریس تراکم ترافیک بر اساس روزهای هفته و بازه‌های زمانی کلیدی در معابر هرمزگان.</p>
+
+        <div className="overflow-x-auto pt-2">
+          <table className="w-full text-right text-xs">
+            <thead className="bg-slate-50 text-slate-600 font-semibold border-b border-slate-200">
+              <tr>
+                <th className="px-4 py-3">روز هفته</th>
+                {slotLabels.map((slot, i) => (
+                  <th key={i} className="px-4 py-3 text-center">{slot}</th>
+                ))}
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100 text-slate-700 font-mono">
+              {heatmapDays.map((row, idx) => (
+                <tr key={idx} className="hover:bg-slate-50 transition-colors">
+                  <td className="px-4 py-3.5 font-bold font-sans text-slate-900">{row.day}</td>
+                  {row.slots.map((val, sIdx) => {
+                    const bgColor =
+                      val > 85 ? 'bg-red-500 text-white font-bold' :
+                      val > 65 ? 'bg-amber-400 text-slate-950 font-bold' :
+                      val > 45 ? 'bg-teal-200 text-teal-950' : 'bg-emerald-100 text-emerald-900';
+                    return (
+                      <td key={sIdx} className="px-4 py-3.5 text-center">
+                        <span className={`inline-block px-3 py-1.5 rounded-lg text-xs ${bgColor}`}>
+                          {val}%
+                        </span>
+                      </td>
+                    );
+                  })}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       </div>
 
       {/* Real-Time Push Alerts Feed */}
