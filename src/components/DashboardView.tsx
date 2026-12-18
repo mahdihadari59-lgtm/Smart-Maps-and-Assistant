@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { Sparkles, MapPin, ShieldAlert, Video, Database, Network, Cpu, Navigation, Building2, BookOpen } from 'lucide-react';
+import { Sparkles, MapPin, ShieldAlert, Video, Database, Network, Cpu, Navigation, BookOpen, Compass, Sun, Waves, Anchor } from 'lucide-react';
 import type { GeoRecord, EnrichmentLogEntry } from '../types/geo';
 
 interface DashboardViewProps {
@@ -16,44 +16,80 @@ export function DashboardView({ records, logs, onNavigateTab }: DashboardViewPro
   const totalPois = records.filter(r => r.tableName === 'pois').length;
   const totalMarkets = records.filter(r => r.tableName === 'markets').length;
   const totalSchools = records.filter(r => r.tableName === 'schools').length;
-  const unnamedCount = records.filter(r => r.status === 'unnamed' || r.name.includes('بدون نام')).length;
   const enrichedCount = records.filter(r => r.status === 'enriched' || r.status === 'manual').length;
   const coveragePercent = Math.round((enrichedCount / (records.length || 1)) * 100);
 
   return (
     <div className="space-y-6" dir="rtl">
-      {/* Hero Welcome Banner */}
-      <div className="bg-gradient-to-l from-teal-900 via-teal-800 to-slate-900 text-white rounded-2xl p-6 sm:p-8 shadow-xl relative overflow-hidden">
-        <div className="absolute left-0 bottom-0 opacity-10 translate-x-12 translate-y-12">
-          <Database className="w-64 h-64" />
+      {/* Animated Coastal Sunrise & Persian Gulf Graphic Banner */}
+      <div className="bg-gradient-to-l from-amber-950 via-teal-950 to-slate-950 text-white rounded-3xl p-8 sm:p-10 shadow-2xl relative overflow-hidden border border-amber-500/40">
+        {/* Animated Sunrise Glow & Wave Ripples */}
+        <div className="absolute inset-0 opacity-30 bg-[radial-gradient(#f59e0b_2px,transparent_2px)] [background-size:24px_24px] animate-pulse"></div>
+        <div className="absolute right-12 top-4 w-72 h-72 bg-amber-500/30 rounded-full blur-3xl animate-ping pointer-events-none duration-1000"></div>
+        <div className="absolute left-10 bottom-0 w-96 h-96 bg-cyan-500/20 rounded-full blur-3xl pointer-events-none"></div>
+
+        {/* Animated Wave SVG at the bottom of banner */}
+        <div className="absolute bottom-0 left-0 right-0 opacity-30 pointer-events-none overflow-hidden leading-none">
+          <svg className="relative block w-full h-12 text-cyan-400 animate-pulse" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 120" preserveAspectRatio="none">
+            <path d="M321.39,56.44c58-10.79,114.16-30.13,172-41.86,82.39-16.72,168.19-17.73,250.45-.39C823.78,31,906.67,72,985.66,92.83c70.05,18.48,146.53,26.09,214.34,3V120H0V95.8C59.71,118.08,130.83,121.61,200.78,110.15,241.65,103.43,281.85,79.54,321.39,56.44Z" fill="currentColor"></path>
+          </svg>
         </div>
-        <div className="relative z-10 max-w-3xl space-y-3">
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-semibold bg-teal-700/60 text-teal-100 border border-teal-600">
-            <Sparkles className="w-3.5 h-3.5 text-teal-300" />
-            سامانه جامع هوشمند هرمزگان (HDP Autonomous Platform)
+
+        <div className="relative z-10 max-w-4xl space-y-5">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full text-xs font-extrabold bg-amber-500/30 text-amber-200 border border-amber-400/60 shadow-md">
+              <Sun className="w-4 h-4 text-amber-400 animate-spin" />
+              طلوع دل‌انگیز خورشید در سواحل نیلگون خلیج فارس
+            </span>
+            <span className="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full text-xs font-bold bg-cyan-500/20 text-cyan-300 border border-cyan-400/40">
+              <Waves className="w-3.5 h-3.5 text-cyan-400 animate-pulse" />
+              جزایر قشم، کیش و هرمز
+            </span>
           </div>
-          <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight">
-            موتور جامع دانش‌گراف، ژئواینتلیجنس و ناوبری بومی هرمزگان
+
+          <h1 className="text-2xl sm:text-4xl font-extrabold tracking-tight leading-tight">
+            سامانه جامع هوشمند هرمزگان (HDP)؛ پایتخت ژئواینتلیجنس و ناوبری سواحل جنوب
           </h1>
-          <p className="text-xs sm:text-sm text-teal-100/90 leading-relaxed">
-            مدیریت یکپارچه ۵۵+ دوربین ترافیکی، ۴۸ نقطه حادثه‌خیز، ۱۳ شهرستان و جزیره، شبکه معابر، تحلیل‌های ترافیکی و دستیار هوشمند رانندگی مبتنی بر پایگاه داده مرکزی.
+
+          <p className="text-xs sm:text-sm text-teal-100/90 leading-relaxed max-w-3xl">
+            پایش برخط ترافیک، ناوبری زنده GPS، هواشناسی دریایی، مدیریت ۱۳ شهرستان و جزایر استراتژیک استان هرمزگان بر بستر هوش مصنوعی و گراف دانش.
           </p>
-          <div className="pt-2 flex flex-wrap items-center gap-3">
+
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-2">
+            <div className="bg-white/10 border border-white/10 rounded-2xl p-3 text-center backdrop-blur-xs">
+              <div className="text-[10px] text-amber-300">مناطق تحت پوشش</div>
+              <div className="text-sm font-extrabold mt-0.5">۱۳ شهرستان استان</div>
+            </div>
+            <div className="bg-white/10 border border-white/10 rounded-2xl p-3 text-center backdrop-blur-xs">
+              <div className="text-[10px] text-cyan-300">جزایر استراتژیک</div>
+              <div className="text-sm font-extrabold mt-0.5">قشم، کیش، هرمز، ابوموسی</div>
+            </div>
+            <div className="bg-white/10 border border-white/10 rounded-2xl p-3 text-center backdrop-blur-xs">
+              <div className="text-[10px] text-teal-300">دوربین‌های ترافیکی</div>
+              <div className="text-sm font-extrabold mt-0.5">۵۶ دوربین برخط</div>
+            </div>
+            <div className="bg-white/10 border border-white/10 rounded-2xl p-3 text-center backdrop-blur-xs">
+              <div className="text-[10px] text-emerald-300">موتور پایگاه داده</div>
+              <div className="text-sm font-extrabold mt-0.5">Cloud SQL / SQLite</div>
+            </div>
+          </div>
+
+          <div className="pt-3 flex flex-wrap items-center gap-3">
             <button
               type="button"
-              onClick={() => onNavigateTab('driving')}
-              className="inline-flex items-center gap-2 px-4 py-2.5 bg-white text-teal-900 text-xs sm:text-sm font-bold rounded-xl hover:bg-teal-50 transition-colors shadow-md cursor-pointer"
+              onClick={() => onNavigateTab('gps-route')}
+              className="inline-flex items-center gap-2 px-5 py-3 bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs sm:text-sm font-extrabold rounded-2xl transition-all shadow-lg cursor-pointer hover:scale-105"
             >
-              <Navigation className="w-4 h-4 text-teal-700" />
-              ورود به دستیار راننده
+              <Navigation className="w-4 h-4 text-slate-950" />
+              شروع مسیریابی زنده GPS
             </button>
             <button
               type="button"
-              onClick={() => onNavigateTab('map')}
-              className="inline-flex items-center gap-2 px-4 py-2.5 bg-teal-700/80 text-white text-xs sm:text-sm font-semibold rounded-xl hover:bg-teal-700 transition-colors border border-teal-600 cursor-pointer"
+              onClick={() => onNavigateTab('counties')}
+              className="inline-flex items-center gap-2 px-5 py-3 bg-teal-700/80 hover:bg-teal-700 text-white text-xs sm:text-sm font-bold rounded-2xl transition-all border border-teal-500/50 cursor-pointer shadow-md"
             >
-              <MapPin className="w-4 h-4 text-teal-300" />
-              نقشه و ژئواینتلیجنس
+              <Compass className="w-4 h-4 text-cyan-300" />
+              دانش‌نامه ۱۳ شهرستان استان
             </button>
           </div>
         </div>

@@ -17,7 +17,11 @@ import {
   Route as RouteIcon,
   Send,
   Square,
-  Activity,
+  Volume2,
+  VolumeX,
+  Sliders,
+  Music,
+  Waves,
 } from 'lucide-react';
 import { GeminiChatPanel } from './GeminiChatPanel.tsx';
 import type { ChatMessage, ComputedRoutePlan, GeoRecord } from '../types/geo.ts';
@@ -98,6 +102,32 @@ export function VoiceStudioView({
   const [liveLogs, setLiveLogs] = useState<LiveTurnLog[]>([]);
   const [liveError, setLiveError] = useState<string | null>(null);
   const [liveTextNudge, setLiveTextNudge] = useState('');
+
+  // Advanced Audio & Radio Bandar Settings State
+  const [voiceVolume, setVoiceVolume] = useState<number>(85); // 0-100%
+  const [radioVolume, setRadioVolume] = useState<number>(60); // 0-100%
+  const [radioActive, setRadioActive] = useState<boolean>(false);
+  const [seaWavesEffect, setSeaWavesEffect] = useState<boolean>(true);
+  const [speedWarningBeep, setSpeedWarningBeep] = useState<boolean>(true);
+  const [speechRate, setSpeechRate] = useState<number>(1.0); // 0.8 - 1.4
+  const [speechPitch, setSpeechPitch] = useState<number>(1.0); // 0.5 - 2.0
+  const [availableVoices, setAvailableVoices] = useState<SpeechSynthesisVoice[]>([]);
+  const [selectedVoiceUri, setSelectedVoiceUri] = useState<string>('');
+
+  useEffect(() => {
+    if ('speechSynthesis' in window) {
+      const updateVoices = () => {
+        const voices = window.speechSynthesis.getVoices();
+        setAvailableVoices(voices);
+        if (voices.length > 0 && !selectedVoiceUri) {
+          const persian = voices.find(v => v.lang.includes('fa') || v.lang.includes('IR'));
+          setSelectedVoiceUri((persian || voices[0]).voiceURI);
+        }
+      };
+      updateVoices();
+      window.speechSynthesis.onvoiceschanged = updateVoices;
+    }
+  }, [selectedVoiceUri]);
 
   // Audio spectrum visualizer bars state
   const [spectrumBars, setSpectrumBars] = useState<number[]>([30, 60, 40, 80, 50, 70, 90, 45, 65, 35]);
@@ -205,7 +235,11 @@ export function VoiceStudioView({
     if (samples.length === 0) return;
 
     const buffer = ctx.createBuffer(1, samples.length, 24000);
-    buffer.getChannelData(0).set(samples);
+    const channelData = buffer.getChannelData(0);
+    const volumeMultiplier = (voiceVolume / 100);
+    for (let i = 0; i < samples.length; i++) {
+      channelData[i] = samples[i] * volumeMultiplier;
+    }
 
     const source = ctx.createBufferSource();
     source.buffer = buffer;
@@ -438,7 +472,7 @@ export function VoiceStudioView({
 
   return (
     <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start" dir="rtl">
-      {/* Left Column: Real-Time Live Voice + Speech Transcription */}
+      {/* Left Column: Real-Time Live Voice + Advanced Audio & Radio Settings + Speech Transcription */}
       <div className="lg:col-span-6 space-y-6">
         {/* Panel A: Real-Time Live Voice Conversation (gemini-3.8-live) */}
         <section
@@ -510,6 +544,168 @@ export function VoiceStudioView({
             </div>
           </div>
 
+          {/* Advanced Audio & Radio Bandar Settings Panel */}
+          <div className="bg-slate-50 border border-slate-200 rounded-2xl p-4 space-y-4 relative z-10">
+            <div className="flex items-center justify-between border-b border-slate-200 pb-3">
+              <span className="text-xs font-bold text-slate-900 flex items-center gap-1.5">
+                <Sliders className="w-4 h-4 text-teal-700" />
+                تنظیمات پیشرفته صوتی و رادیو بندر
+              </span>
+              <span className="text-[10px] font-mono bg-teal-100 text-teal-800 px-2 py-0.5 rounded-full font-bold">
+                حرفه ای
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
+              {/* Voice Assistant Volume */}
+              <div className="space-y-1.5">
+                <div className="flex justify-between font-medium text-slate-700">
+                  <span className="flex items-center gap-1">
+                    <Volume2 className="w-3.5 h-3.5 text-teal-600" />
+                    ولوم صدای دستیار:
+                  </span>
+                  <span className="font-mono font-bold text-teal-700">{voiceVolume}%</span>
+                </div>
+                <input
+                  type="range"
+                  min="0"
+                  max="100"
+                  value={voiceVolume}
+                  onChange={(e) => setVoiceVolume(Number(e.target.value))}
+                  className="w-full accent-teal-700 cursor-pointer"
+                />
+              </div>
+
+              {/* Radio Bandar Volume */}
+              <div className="space-y-1.5">
+                <div className="flex justify-between font-medium text-slate-700">
+                  <span className="flex items-center gap-1">
+                    <Music className="w-3.5 h-3.5 text-red-600" />
+                    ولوم رادیو بندر:
+                  </span>
+                  <span className="font-mono font-bold text-red-700">{radioVolume}%</span>
+                </div>
+                <input
+                  type="range"
+                  min="0"
+                  max="100"
+                  value={radioVolume}
+                  onChange={(e) => setRadioVolume(Number(e.target.value))}
+                  className="w-full accent-red-600 cursor-pointer"
+                />
+              </div>
+            </div>
+
+            {/* Voice Selection & Speech Pitch Controls */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2 border-t border-slate-200 text-xs">
+              <div className="space-y-1">
+                <label className="block font-medium text-slate-700">انتخاب صدای TTS (مرورگر):</label>
+                <select
+                  value={selectedVoiceUri}
+                  onChange={(e) => setSelectedVoiceUri(e.target.value)}
+                  className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl font-medium text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-700/20"
+                >
+                  {availableVoices.map((v) => (
+                    <option key={v.voiceURI} value={v.voiceURI}>
+                      {v.name} ({v.lang})
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="space-y-1.5">
+                <div className="flex justify-between font-medium text-slate-700">
+                  <span>زیروبم صدا (Pitch):</span>
+                  <span className="font-mono font-bold text-teal-700">{speechPitch}x</span>
+                </div>
+                <input
+                  type="range"
+                  min="0.5"
+                  max="2.0"
+                  step="0.1"
+                  value={speechPitch}
+                  onChange={(e) => setSpeechPitch(Number(e.target.value))}
+                  className="w-full accent-teal-700 cursor-pointer"
+                />
+              </div>
+            </div>
+
+            {/* Radio Bandar & Driving Audio Effects Toggles */}
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2 border-t border-slate-200">
+              <button
+                type="button"
+                onClick={() => setRadioActive(!radioActive)}
+                className={`px-3 py-2 rounded-xl text-xs font-bold transition flex items-center justify-center gap-2 cursor-pointer ${
+                  radioActive ? 'bg-red-600 text-white shadow-sm' : 'bg-white border border-slate-200 text-slate-700'
+                }`}
+              >
+                <Radio className="w-3.5 h-3.5" />
+                {radioActive ? 'رادیو بندر (پخش فعال)' : 'رادیو بندر (خاموش)'}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setSeaWavesEffect(!seaWavesEffect)}
+                className={`px-3 py-2 rounded-xl text-xs font-bold transition flex items-center justify-center gap-2 cursor-pointer ${
+                  seaWavesEffect ? 'bg-cyan-600 text-white shadow-sm' : 'bg-white border border-slate-200 text-slate-700'
+                }`}
+              >
+                <Waves className="w-3.5 h-3.5" />
+                {seaWavesEffect ? 'افکت موج دریا (روشن)' : 'افکت موج دریا (خاموش)'}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setSpeedWarningBeep(!speedWarningBeep)}
+                className={`px-3 py-2 rounded-xl text-xs font-bold transition flex items-center justify-center gap-2 cursor-pointer ${
+                  speedWarningBeep ? 'bg-amber-600 text-white shadow-sm' : 'bg-white border border-slate-200 text-slate-700'
+                }`}
+              >
+                <AudioLines className="w-3.5 h-3.5" />
+                {speedWarningBeep ? 'بوق هشدار سرعت' : 'بی‌صدا'}
+              </button>
+            </div>
+
+            {/* Embedded Radio Bandar YouTube Stream if active */}
+            {radioActive && (
+              <div className="relative w-full h-28 bg-slate-900 rounded-xl overflow-hidden border border-slate-800">
+                <iframe
+                  className="absolute inset-0 w-full h-full"
+                  src="https://www.youtube.com/embed/live_stream?channel=UC_x5XG1OV2P6uZZ5FSM9Ttw&autoplay=1"
+                  title="Radio Bandar Advanced Stream"
+                  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                  allowFullScreen
+                ></iframe>
+              </div>
+            )}
+
+            <div className="pt-3 border-t border-slate-200 flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  const text = 'توجه؛ دستیار صوتی رانندگی هرمزگان فعال است. سرعت مجاز را رعایت کنید و از رانندگی لذت ببرید.';
+                  if ('speechSynthesis' in window) {
+                    window.speechSynthesis.resume();
+                    window.speechSynthesis.cancel();
+                    const ut = new SpeechSynthesisUtterance(text);
+                    ut.lang = 'fa-IR';
+                    ut.rate = speechRate;
+                    ut.pitch = speechPitch;
+                    ut.volume = voiceVolume / 100;
+                    if (selectedVoiceUri) {
+                      const found = availableVoices.find(v => v.voiceURI === selectedVoiceUri);
+                      if (found) ut.voice = found;
+                    }
+                    window.speechSynthesis.speak(ut);
+                  }
+                }}
+                className="flex-1 py-2.5 bg-teal-700 hover:bg-teal-800 text-white rounded-xl text-xs font-bold transition shadow-sm cursor-pointer"
+              >
+                🔊 تست صوتی دستورات رانندگی (با تنظیمات انتخابی)
+              </button>
+            </div>
+          </div>
+
           <div className="flex flex-wrap items-center gap-3 relative z-10">
             <div className="flex-1 min-w-[160px]">
               <label htmlFor="live-voice-select" className="block text-xs font-bold text-slate-700 mb-1">
@@ -535,7 +731,7 @@ export function VoiceStudioView({
                 <button
                   type="button"
                   onClick={() => setMicMuted((m) => !m)}
-                  className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold border rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs font-bold border rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                     micMuted
                       ? 'bg-amber-50 border-amber-300 text-amber-800'
                       : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'

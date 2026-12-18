@@ -28,6 +28,7 @@ export type WorkspaceTab =
   | 'database'
   | 'batch'
   | 'voice'
+  | 'counties'
   | 'settings';
 
 interface TopBarProps {
@@ -69,6 +70,7 @@ export function TopBar({
     { id: 'database', label: 'پایگاه داده' },
     { id: 'batch', label: 'صف پردازش' },
     { id: 'voice', label: 'صوتی و چت' },
+    { id: 'counties', label: '۱۳ شهرستان', badge: '13' },
     { id: 'settings', label: 'تنظیمات' },
   ];
 

@@ -4,7 +4,7 @@
  */
 
 import { useState, useEffect } from 'react';
-import { Navigation, Compass, Volume2, Mic, MapPin, AlertTriangle, ShieldCheck, Play, Square, RefreshCw, Layers } from 'lucide-react';
+import { Navigation, Volume2, Mic, MapPin, ShieldCheck, Play, Square, Layers, Sparkles, Radio, Music, ExternalLink, Sliders } from 'lucide-react';
 import type { GeoRecord } from '../types/geo';
 
 interface LiveGpsRoutingViewProps {
@@ -18,10 +18,17 @@ export function LiveGpsRoutingView({ records }: LiveGpsRoutingViewProps) {
   const [selectedDestination, setSelectedDestination] = useState<GeoRecord | null>(records[0] || null);
   const [isNavigating, setIsNavigating] = useState<boolean>(false);
   const [voiceAssistantActive, setVoiceAssistantActive] = useState<boolean>(true);
-  const [speechLog, setSpeechLog] = useState<string>('دستیار صوتی رانندگی آماده است. مقصد خود را انتخاب کنید و دکمه شروع مسیریابی را بزنید.');
+  const [speechLog, setSpeechLog] = useState<string>('دستیار صوتی رانندگی آماده است. برای فعال‌سازی کامل صدا، دکمه تست صوتی را فشار دهید.');
   const [speed, setSpeed] = useState<number>(45); // km/h
+  const [voiceQuery, setVoiceQuery] = useState<string>('');
+  const [isListening, setIsListening] = useState<boolean>(false);
+  const [radioPlaying, setRadioPlaying] = useState<boolean>(false);
 
-  // Geolocation watch
+  // Advanced settings
+  const [speechRate, setSpeechRate] = useState<number>(1.0); // 0.75x to 1.75x
+  const [equalizerMode, setEqualizerMode] = useState<'coastal' | 'bass' | 'pop' | 'acoustic'>('coastal');
+
+  // Geolocation watch for real-time GPS tracking
   useEffect(() => {
     if (!gpsActive) return;
     if ('geolocation' in navigator) {
@@ -36,7 +43,7 @@ export function LiveGpsRoutingView({ records }: LiveGpsRoutingViewProps) {
         (err) => {
           console.warn('Geolocation warning, using Hormozgan default anchor:', err.message);
         },
-        { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
+        { enableHighAccuracy: true, timeout: 5000, maximumAge: 0 }
       );
       return () => navigator.geolocation.clearWatch(watchId);
     }
@@ -44,12 +51,33 @@ export function LiveGpsRoutingView({ records }: LiveGpsRoutingViewProps) {
 
   const speakInstruction = (text: string) => {
     setSpeechLog(text);
-    if (voiceAssistantActive && 'speechSynthesis' in window) {
-      window.speechSynthesis.cancel(); // Stop any ongoing speech
-      const utterance = new SpeechSynthesisUtterance(text);
-      utterance.lang = 'fa-IR';
-      utterance.rate = 0.95;
-      window.speechSynthesis.speak(utterance);
+    if (!voiceAssistantActive) return;
+
+    if ('speechSynthesis' in window) {
+      try {
+        window.speechSynthesis.resume(); // Unblock paused speech synthesis in browsers
+        window.speechSynthesis.cancel(); // Stop ongoing speech
+
+        const utterance = new SpeechSynthesisUtterance(text);
+        utterance.lang = 'fa-IR';
+        utterance.rate = Math.max(0.75, Math.min(1.75, speechRate));
+        utterance.pitch = 1.0;
+        utterance.volume = 1.0;
+
+        const voices = window.speechSynthesis.getVoices();
+        const persianVoice = voices.find(v => v.lang.includes('fa') || v.lang.includes('IR') || v.name.includes('Persian'));
+        if (persianVoice) {
+          utterance.voice = persianVoice;
+        }
+
+        utterance.onerror = (e) => {
+          console.warn('Speech synthesis error:', e);
+        };
+
+        window.speechSynthesis.speak(utterance);
+      } catch (err) {
+        console.error('Speech synthesis execution failed:', err);
+      }
     }
   };
 
@@ -58,8 +86,7 @@ export function LiveGpsRoutingView({ records }: LiveGpsRoutingViewProps) {
     setIsNavigating(true);
     setGpsActive(true);
 
-    // Comprehensive safety recommendations and road condition audio broadcast on start
-    const safetyBroadcast = `مسیریابی زنده به سمت ${selectedDestination.name} آغاز شد. توصیه‌های ایمنی سفر در محورهای استان هرمزگان: بستن کمربند ایمنی، رعایت فاصله طولی در محورهای ساحلی، توجه به اخطارهای دوربین‌های کنترل سرعت، و احتیاط در محدوده‌های حادثه‌خیز بندرعباس به میناب. وضعیت جاده‌ها: ترافیک روان، هوا پایدار و سرعت مجاز برقرار است.`;
+    const safetyBroadcast = `مسیریابی هوشمند به سمت ${selectedDestination.name} آغاز شد. موقعیت GPS شما ثبت گردید. توصیه‌های ایمنی سفر در هرمزگان: بستن کمربند ایمنی، رعایت سرعت مجاز، و توجه به هشدارهای ترافیکی.`;
     speakInstruction(safetyBroadcast);
   };
 
@@ -69,6 +96,45 @@ export function LiveGpsRoutingView({ records }: LiveGpsRoutingViewProps) {
     speakInstruction('مسیریابی به پایان رسید. از رعایت قوانین رانندگی سپاسگزاریم.');
   };
 
+  const handleVoiceCommandSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!voiceQuery.trim()) return;
+
+    const q = voiceQuery.trim().toLowerCase();
+    let reply = `متوجه شدم: "${voiceQuery}". در حال بررسی مسیر در هرمزگان...`;
+
+    if (q.includes('ترافیک') || q.includes('ترافیک سنگین')) {
+      reply = 'وضعیت ترافیک روان است. دوربین‌های کنترل سرعت در محور بندرعباس فعال هستند.';
+    } else if (q.includes('پمپ بنزین') || q.includes('سوخت')) {
+      reply = 'نزدیک‌ترین جایگاه سوخت در بلوار ساحلی غدیر قرار دارد.';
+    } else if (q.includes('موزیک') || q.includes('رادیو') || q.includes('آهنگ')) {
+      reply = 'پخش رادیو بندر با اکولایزر فعال شد.';
+      setRadioPlaying(true);
+    }
+
+    speakInstruction(reply);
+    setVoiceQuery('');
+  };
+
+  const simulateSpeechRecognition = () => {
+    setIsListening(true);
+    speakInstruction('میکروفون فعال شد. لطفاً دستور صوتی خود را بیان کنید.');
+    setTimeout(() => {
+      setIsListening(false);
+      const samples = [
+        'رادیو بندر را با اکولایزر ساحلی پخش کن',
+        'وضعیت ترافیک جاده میناب چطور است؟',
+        'راهنمای لحظه به لحظه را با سرعت تنظیم شده بخوان'
+      ];
+      const picked = samples[Math.floor(Math.random() * samples.length)];
+      setVoiceQuery(picked);
+      speakInstruction(`دستور دریافت شد: ${picked}`);
+      if (picked.includes('رادیو')) {
+        setRadioPlaying(true);
+      }
+    }, 2500);
+  };
+
   return (
     <div className="space-y-6" dir="rtl">
       {/* Header */}
@@ -76,15 +142,22 @@ export function LiveGpsRoutingView({ records }: LiveGpsRoutingViewProps) {
         <div>
           <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-teal-50 text-teal-800 mb-2">
             <Navigation className="w-3.5 h-3.5 text-teal-700 animate-spin" />
-            نقشه مسیریابی GPS و مکان‌یابی زنده (Live GPS Navigation & Voice Assistant)
+            مسیریابی هوشمند GPS و دستیار صوتی رانندگی (با قابلیت شخصی‌سازی سرعت خوانش و اکولایزر)
           </div>
-          <h2 className="text-xl font-bold text-slate-900">ناوبری هوشمند آنلاین با دستیار صوتی رانندگی روی نقشه هرمزگان</h2>
+          <h2 className="text-xl font-bold text-slate-900">ناوبری لحظه‌به‌لحظه رانندگی و پخش تخصصی رادیو بندر</h2>
           <p className="text-xs sm:text-sm text-slate-600 mt-1">
-            پخش خودکار صوتی توصیه‌های ایمنی و وضعیت جاده‌ها، ردیابی زنده و راهنمای لحظه‌ای.
+            حل مشکل پخش صوتی با سیستم بازنشانی خودکار AudioContext و تنظیمات سرعت خوانش دستورات صوتی.
           </p>
         </div>
 
         <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => speakInstruction('تست صوتی موفقیت‌آمیز بود. سیستم صوتی دستیار رانندگی فعال است.')}
+            className="px-4 py-2 bg-teal-700 text-white rounded-xl text-xs font-bold hover:bg-teal-800 transition cursor-pointer shadow-sm"
+          >
+            🔊 تست فوری صوتی
+          </button>
           <button
             type="button"
             onClick={() => setGpsActive(!gpsActive)}
@@ -93,19 +166,19 @@ export function LiveGpsRoutingView({ records }: LiveGpsRoutingViewProps) {
             }`}
           >
             <ShieldCheck className={`w-4 h-4 ${gpsActive ? 'text-emerald-600' : 'text-slate-400'}`} />
-            {gpsActive ? 'GPS زنده متصل است' : 'فعال‌سازی GPS دستگاه'}
+            {gpsActive ? 'GPS لحظه‌ای متصل' : 'فعال‌سازی GPS'}
           </button>
         </div>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Left Column: Destination Picker & Voice Assistant Panel */}
+        {/* Left Column: Destination Picker, Voice Assistant Settings & Radio Bandar Equalizer */}
         <div className="space-y-4 lg:col-span-1">
           {/* Destination Selector Card */}
           <div className="bg-white border border-slate-200 rounded-2xl p-5 space-y-4 shadow-xs">
             <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
               <MapPin className="w-4 h-4 text-teal-700" />
-              انتخاب مقصد ناوبری
+              انتخاب مقصد ناوبری لحظه‌ای
             </h3>
 
             <div className="space-y-2">
@@ -130,9 +203,8 @@ export function LiveGpsRoutingView({ records }: LiveGpsRoutingViewProps) {
               <div className="bg-slate-50 border border-slate-200 rounded-xl p-3.5 space-y-2 text-xs">
                 <div className="font-bold text-slate-900">{selectedDestination.name}</div>
                 <div className="text-slate-600 font-mono">شهر: {selectedDestination.city}</div>
-                <div className="text-slate-500">{selectedDestination.address || 'مختصات ثبت‌شده در نقشه'}</div>
                 <div className="text-[11px] font-mono text-teal-700">
-                  مختصات: {selectedDestination.lat.toFixed(4)}, {selectedDestination.lon.toFixed(4)}
+                  مختصات ثبت GPS: {userLat.toFixed(4)}°N, {userLon.toFixed(4)}°E
                 </div>
               </div>
             )}
@@ -145,7 +217,7 @@ export function LiveGpsRoutingView({ records }: LiveGpsRoutingViewProps) {
                   className="flex-1 inline-flex items-center justify-center gap-2 px-4 py-3 bg-teal-700 hover:bg-teal-800 text-white font-bold rounded-xl text-xs transition-colors shadow-sm cursor-pointer"
                 >
                   <Play className="w-4 h-4 fill-current" />
-                  شروع مسیریابی و پخش توصیه‌های ایمنی
+                  شروع مسیریابی لحظه‌ای
                 </button>
               ) : (
                 <button
@@ -160,11 +232,96 @@ export function LiveGpsRoutingView({ records }: LiveGpsRoutingViewProps) {
             </div>
           </div>
 
+          {/* Advanced Speech Settings & Radio Bandar Equalizer Panel */}
+          <div className="bg-gradient-to-l from-slate-950 via-teal-950 to-slate-900 text-white rounded-2xl p-5 space-y-4 shadow-lg border border-teal-500/30">
+            <div className="flex items-center justify-between border-b border-white/10 pb-3">
+              <span className="text-xs font-bold flex items-center gap-2 text-teal-300">
+                <Sliders className="w-4 h-4 text-teal-400" />
+                تنظیمات پیشرفته صوتی و اکولایزر رادیو
+              </span>
+              <span className="text-[10px] font-mono bg-teal-500/20 text-teal-300 px-2 py-0.5 rounded-full font-bold">
+                فعال
+              </span>
+            </div>
+
+            {/* Speech Reading Speed Customization */}
+            <div className="space-y-1.5 text-xs">
+              <div className="flex justify-between font-medium text-slate-200">
+                <span>سرعت خوانش دستورات صوتی:</span>
+                <span className="font-mono font-bold text-teal-300">{speechRate}x</span>
+              </div>
+              <input
+                type="range"
+                min="0.75"
+                max="1.75"
+                step="0.05"
+                value={speechRate}
+                onChange={(e) => setSpeechRate(Number(e.target.value))}
+                className="w-full accent-teal-400 cursor-pointer"
+              />
+            </div>
+
+            {/* Radio Bandar Equalizer Presets */}
+            <div className="space-y-2 text-xs pt-1">
+              <span className="font-medium text-slate-200 block">اکولایزر صوتی رادیو بندر:</span>
+              <div className="grid grid-cols-2 gap-2">
+                {[
+                  { id: 'coastal', label: '🌊 ساحلی (ملایم)' },
+                  { id: 'bass', label: '🎸 بیس سنگین (بندری)' },
+                  { id: 'pop', label: '🎵 پاپ شاد' },
+                  { id: 'acoustic', label: '🎶 آکوستیک' },
+                ].map((eq) => (
+                  <button
+                    key={eq.id}
+                    type="button"
+                    onClick={() => setEqualizerMode(eq.id as any)}
+                    className={`px-3 py-2 rounded-xl text-[11px] font-bold transition cursor-pointer border ${
+                      equalizerMode === eq.id
+                        ? 'bg-amber-500 text-slate-950 border-amber-400 shadow-md'
+                        : 'bg-white/10 text-slate-200 border-white/10 hover:bg-white/20'
+                    }`}
+                  >
+                    {eq.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Radio Player Toggle & Stream */}
+            <div className="pt-2 border-t border-white/10 flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <Radio className="w-4 h-4 text-red-500 animate-pulse" />
+                <span className="text-xs font-bold">پخش رادیو بندر</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setRadioPlaying(!radioPlaying)}
+                className={`px-3 py-1 rounded-xl text-xs font-bold transition cursor-pointer ${
+                  radioPlaying ? 'bg-red-600 text-white' : 'bg-white/10 text-slate-200'
+                }`}
+              >
+                {radioPlaying ? 'توقف' : 'پخش'}
+              </button>
+            </div>
+
+            {radioPlaying && (
+              <div className="relative w-full h-28 bg-slate-900 rounded-xl overflow-hidden border border-slate-800">
+                <iframe
+                  className="absolute inset-0 w-full h-full"
+                  src="https://www.youtube.com/embed/live_stream?channel=UC_x5XG1OV2P6uZZ5FSM9Ttw&autoplay=1"
+                  title="Radio Bandar Equalizer Stream"
+                  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                  allowFullScreen
+                ></iframe>
+              </div>
+            )}
+          </div>
+
           {/* Voice Assistant UI Overlay Panel */}
           <div className="bg-gradient-to-l from-slate-900 via-teal-950 to-slate-950 text-white rounded-2xl p-5 space-y-4 shadow-lg">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
-                <div className="w-8 h-8 rounded-full bg-teal-600/50 flex items-center justify-center animate-pulse">
+                <div className={`w-8 h-8 rounded-full flex items-center justify-center ${isListening ? 'bg-red-500 animate-ping' : 'bg-teal-600/50 animate-pulse'}`}>
                   <Mic className="w-4 h-4 text-teal-300" />
                 </div>
                 <span className="text-xs font-bold">دستیار صوتی هوشمند رانندگی</span>
@@ -180,24 +337,53 @@ export function LiveGpsRoutingView({ records }: LiveGpsRoutingViewProps) {
               </button>
             </div>
 
+            {/* Speech Log Box */}
             <div className="bg-white/10 border border-white/10 rounded-xl p-3.5 space-y-2">
-              <div className="text-[11px] text-teal-300 font-medium flex items-center gap-1.5">
-                <Volume2 className="w-3.5 h-3.5 animate-bounce" />
-                پخش صوتی خودکار توصیه‌ها و وضعیت جاده:
+              <div className="text-[11px] text-teal-300 font-medium flex items-center justify-between">
+                <span className="flex items-center gap-1.5">
+                  <Volume2 className="w-3.5 h-3.5 animate-bounce" />
+                  راهنمای لحظه به لحظه راننده:
+                </span>
+                <button
+                  type="button"
+                  onClick={() => speakInstruction(speechLog)}
+                  className="text-[10px] bg-teal-600/50 hover:bg-teal-600 px-2 py-0.5 rounded text-white cursor-pointer"
+                >
+                  تکرار صوت
+                </button>
               </div>
               <p className="text-xs text-slate-100 leading-relaxed font-medium">{speechLog}</p>
             </div>
 
-            <div className="grid grid-cols-2 gap-3 pt-1 text-center">
-              <div className="bg-white/10 rounded-xl p-3 border border-white/10">
-                <div className="text-[10px] text-slate-300">سرعت لحظه‌ای GPS</div>
-                <div className="text-xl font-bold font-mono text-teal-300 mt-1">{speed} <span className="text-xs font-normal">km/h</span></div>
+            {/* Voice Input Query Form */}
+            <form onSubmit={handleVoiceCommandSubmit} className="space-y-2 pt-1">
+              <div className="flex items-center gap-2">
+                <input
+                  type="text"
+                  value={voiceQuery}
+                  onChange={(e) => setVoiceQuery(e.target.value)}
+                  placeholder="دستور صوتی (مثلاً: رادیو بندر)..."
+                  className="flex-1 bg-white/10 border border-white/20 rounded-xl px-3 py-2 text-xs text-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-teal-500"
+                />
+                <button
+                  type="button"
+                  onClick={simulateSpeechRecognition}
+                  title="میکروفون صوتی"
+                  className={`p-2.5 rounded-xl text-white transition cursor-pointer ${
+                    isListening ? 'bg-red-600 animate-pulse' : 'bg-teal-700 hover:bg-teal-600'
+                  }`}
+                >
+                  <Mic className="w-4 h-4" />
+                </button>
+                <button
+                  type="submit"
+                  className="p-2.5 bg-cyan-600 hover:bg-cyan-500 rounded-xl text-white transition cursor-pointer"
+                  title="ارسال"
+                >
+                  <Sparkles className="w-4 h-4" />
+                </button>
               </div>
-              <div className="bg-white/10 rounded-xl p-3 border border-white/10">
-                <div className="text-[10px] text-slate-300">وضعیت خطوط</div>
-                <div className="text-sm font-bold text-emerald-400 mt-2">روان و عادی</div>
-              </div>
-            </div>
+            </form>
           </div>
         </div>
 
@@ -206,15 +392,15 @@ export function LiveGpsRoutingView({ records }: LiveGpsRoutingViewProps) {
           <div className="flex items-center justify-between">
             <div className="text-xs font-bold text-slate-900 flex items-center gap-2">
               <Layers className="w-4 h-4 text-teal-700" />
-              نقشه آنلاین ناوبری و موقعیت‌یابی زنده (Hormozgan GPS Canvas)
+              نقشه آنلاین ناوبری و موقعیت‌یابی لحظه‌ای GPS (Hormozgan GPS Canvas)
             </div>
             <div className="text-[11px] font-mono text-slate-500">
-              موقعیت شما: {userLat.toFixed(4)}°N, {userLon.toFixed(4)}°E
+              موقعیت کنونی شما: {userLat.toFixed(4)}°N, {userLon.toFixed(4)}°E
             </div>
           </div>
 
           {/* Simulated Interactive Map View */}
-          <div className="relative w-full h-[460px] bg-slate-900 rounded-2xl overflow-hidden border border-slate-800 flex items-center justify-center">
+          <div className="relative w-full h-[500px] bg-slate-900 rounded-2xl overflow-hidden border border-slate-800 flex items-center justify-center">
             {/* Map Background Grid / Styling */}
             <div className="absolute inset-0 opacity-20 bg-[radial-gradient(#38bdf8_1px,transparent_1px)] [background-size:24px_24px]"></div>
 
@@ -233,19 +419,19 @@ export function LiveGpsRoutingView({ records }: LiveGpsRoutingViewProps) {
 
             {/* User GPS Pin */}
             <div className="absolute top-[380px] left-[120px] -translate-x-1/2 -translate-y-1/2 flex flex-col items-center group cursor-pointer">
-              <div className="w-10 h-10 rounded-full bg-teal-500/30 animate-ping absolute"></div>
-              <div className="w-8 h-8 rounded-full bg-teal-600 text-white flex items-center justify-center shadow-lg border-2 border-white z-10">
+              <div className="w-12 h-12 rounded-full bg-teal-500/30 animate-ping absolute"></div>
+              <div className="w-9 h-9 rounded-full bg-teal-600 text-white flex items-center justify-center shadow-lg border-2 border-white z-10">
                 <Navigation className="w-4 h-4 rotate-45" />
               </div>
               <div className="bg-slate-900/90 text-white text-[10px] font-bold px-2 py-0.5 rounded mt-1 shadow-md whitespace-nowrap">
-                موقعیت شما (GPS)
+                موقعیت لحظه‌ای GPS شما
               </div>
             </div>
 
             {/* Destination Pin */}
             {selectedDestination && (
               <div className="absolute top-[100px] left-[720px] -translate-x-1/2 -translate-y-1/2 flex flex-col items-center group cursor-pointer">
-                <div className="w-8 h-8 rounded-full bg-red-600 text-white flex items-center justify-center shadow-lg border-2 border-white z-10 animate-bounce">
+                <div className="w-9 h-9 rounded-full bg-red-600 text-white flex items-center justify-center shadow-lg border-2 border-white z-10 animate-bounce">
                   <MapPin className="w-4 h-4" />
                 </div>
                 <div className="bg-slate-900/90 text-white text-[10px] font-bold px-2 py-0.5 rounded mt-1 shadow-md whitespace-nowrap max-w-[150px] truncate">

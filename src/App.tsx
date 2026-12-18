@@ -28,6 +28,7 @@ import { CultureView } from './components/CultureView.tsx';
 import { BusinessView } from './components/BusinessView.tsx';
 import { DatabaseView } from './components/DatabaseView.tsx';
 import { SettingsView } from './components/SettingsView.tsx';
+import { CountiesKnowledgeView } from './components/CountiesKnowledgeView.tsx';
 import { NeighborhoodView } from './components/NeighborhoodView.tsx';
 import { TranslatorView } from './components/TranslatorView.tsx';
 import { PremiumView } from './components/PremiumView.tsx';
@@ -35,6 +36,7 @@ import { WeatherForecastView } from './components/WeatherForecastView.tsx';
 import { EmergencyView } from './components/EmergencyView.tsx';
 import { PwaInstallBanner } from './components/PwaInstallBanner.tsx';
 import { AddPoiModal } from './components/AddPoiModal.tsx';
+import { PopupModalManager } from './components/PopupModalManager.tsx';
 import type {
   ChatMessage,
   ComputedRoutePlan,
@@ -482,6 +484,8 @@ export default function App() {
           <BusinessView />
         ) : activeTab === 'database' ? (
           <DatabaseView />
+        ) : activeTab === 'counties' ? (
+          <CountiesKnowledgeView />
         ) : activeTab === 'settings' ? (
           <SettingsView
             user={user}
@@ -580,6 +584,7 @@ export default function App() {
         onClose={() => setAddModalOpen(false)}
         onSubmit={handleAddRecord}
       />
+      <PopupModalManager records={records} />
     </div>
   );
 }
