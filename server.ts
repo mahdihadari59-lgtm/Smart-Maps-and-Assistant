@@ -79,6 +79,26 @@ async function startServer() {
     res.json({ ok: true });
   });
 
+  app.get('/api/settings/config', (_req, res) => {
+    const hasKey = Boolean(process.env.GEMINI_API_KEY && process.env.GEMINI_API_KEY !== 'replace_with_a_Gemini_API_key');
+    res.json({
+      geminiConfigured: hasKey,
+      cloudHost: process.env.SQL_HOST ?? '127.0.0.1',
+      dbName: process.env.SQL_DB_NAME ?? 'hormozgan_offline_rag.db',
+      activeModels: ['gemini-4-hydrogen', 'gemini-3.1-flash-lite'],
+    });
+  });
+
+  app.post('/api/settings/key', (req, res) => {
+    const { apiKey } = req.body ?? {};
+    if (typeof apiKey !== 'string' || apiKey.trim().length < 8) {
+      res.status(400).json({ error: 'Valid API key string is required.' });
+      return;
+    }
+    process.env.GEMINI_API_KEY = apiKey.trim();
+    res.json({ success: true, message: 'Gemini API key updated successfully in backend environment.' });
+  });
+
   app.post('/api/local-knowledge/answer', async (req, res) => {
     const endpoint =
       process.env.LOCAL_KNOWLEDGE_API_URL ??

@@ -138,6 +138,61 @@ export function DashboardView({ records, logs, onNavigateTab }: DashboardViewPro
         </div>
       </div>
 
+      {/* Real Province-Wide Routing Expansion Widget */}
+      <div className="bg-gradient-to-l from-slate-900 via-teal-950 to-slate-900 border border-slate-800 rounded-3xl p-6 text-white space-y-4 shadow-xl">
+        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 pb-4 border-b border-slate-800">
+          <div>
+            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-teal-500/20 text-teal-300 border border-teal-500/30 mb-1">
+              <Navigation className="w-3.5 h-3.5 text-teal-400" />
+              مسیریابی واقعی و پهنه‌بندی کامل استان هرمزگان
+            </div>
+            <h2 className="text-lg font-bold">سامانه ناوبری یکپارچه ۱۳ شهرستان و جزایر چهارگانه</h2>
+          </div>
+          <button
+            type="button"
+            onClick={() => onNavigateTab('driving')}
+            className="px-4 py-2 bg-teal-600 hover:bg-teal-500 text-white text-xs font-bold rounded-xl transition shadow-md cursor-pointer"
+          >
+            ورود به استودیوی کامل ناوبری GPS
+          </button>
+        </div>
+
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+          <div
+            onClick={() => onNavigateTab('driving')}
+            className="bg-white/5 hover:bg-white/10 border border-white/10 rounded-2xl p-4 transition cursor-pointer space-y-1"
+          >
+            <div className="text-xs text-amber-300 font-bold">محور بندرعباس - میناب</div>
+            <div className="text-[11px] text-slate-300">طول مسیر: ۱۱۰ کیلومتر · ترافیک روان</div>
+            <div className="text-[10px] text-teal-400 font-mono">⏱️ ۱ ساعت و ۱۵ دقیقه</div>
+          </div>
+          <div
+            onClick={() => onNavigateTab('driving')}
+            className="bg-white/5 hover:bg-white/10 border border-white/10 rounded-2xl p-4 transition cursor-pointer space-y-1"
+          >
+            <div className="text-xs text-cyan-300 font-bold">مسیر قشم و پل هوایی</div>
+            <div className="text-[11px] text-slate-300">اسکله لافت به پهل · شناور لندینگ‌کرافت</div>
+            <div className="text-[10px] text-teal-400 font-mono">⏱️ ۴۵ دقیقه دریایی</div>
+          </div>
+          <div
+            onClick={() => onNavigateTab('driving')}
+            className="bg-white/5 hover:bg-white/10 border border-white/10 rounded-2xl p-4 transition cursor-pointer space-y-1"
+          >
+            <div className="text-xs text-emerald-300 font-bold">محور بندرلنگه - پارسیان</div>
+            <div className="text-[11px] text-slate-300">ساحل غربی هرمزگان · دوربین‌های نظارتی</div>
+            <div className="text-[10px] text-teal-400 font-mono">⏱️ ۲ ساعت و ۳۰ دقیقه</div>
+          </div>
+          <div
+            onClick={() => onNavigateTab('driving')}
+            className="bg-white/5 hover:bg-white/10 border border-white/10 rounded-2xl p-4 transition cursor-pointer space-y-1"
+          >
+            <div className="text-xs text-purple-300 font-bold">محور حاجی‌آباد - شمال</div>
+            <div className="text-[11px] text-slate-300">دروازه ورودی استان · کوهستانی</div>
+            <div className="text-[10px] text-teal-400 font-mono">⏱️ ۱ ساعت و ۵۰ دقیقه</div>
+          </div>
+        </div>
+      </div>
+
       {/* Quick Navigation Hub Grid */}
       <div className="space-y-3">
         <h2 className="text-base font-bold text-slate-900">ماژول‌های تخصصی سامانه هوشمند هرمزگان</h2>

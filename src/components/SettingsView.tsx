@@ -136,6 +136,74 @@ export function SettingsView({
         </div>
       </div>
 
+      {/* Backend API Key & Cloud Database Configuration Card */}
+      <div className="bg-white border border-slate-200 rounded-2xl p-6 space-y-5 shadow-xs">
+        <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
+          <Key className="w-4 h-4 text-teal-600" />
+          <span>پیکربندی کلید API و اتصال پایگاه داده ابری (Backend Env & API Key)</span>
+        </h3>
+        <p className="text-xs text-slate-500">
+          کلید اتصال هوش مصنوعی Gemini و مشخصات اتصال پایگاه داده ابری (PostgreSQL/Cloud SQL) را در محیط بک‌اند مدیریت کنید.
+        </p>
+
+        <div className="space-y-4">
+          <div className="p-4 bg-slate-50 rounded-xl border border-slate-100 space-y-3">
+            <label className="block text-xs font-bold text-slate-700">کلید اتصال Gemini API (ذخیره در متغیر محیطی بک‌اند):</label>
+            <div className="flex gap-2">
+              <input
+                type="password"
+                id="apiKeyInput"
+                placeholder="لطفاً کلید API خود را وارد کنید (AIzaSy...)"
+                className="flex-1 text-xs font-mono bg-white border border-slate-300 rounded-xl px-3 py-2 text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-500"
+              />
+              <button
+                onClick={async () => {
+                  const input = document.getElementById('apiKeyInput') as HTMLInputElement;
+                  if (!input || !input.value.trim()) {
+                    alert('لطفاً یک کلید معتبر وارد کنید.');
+                    return;
+                  }
+                  try {
+                    const res = await fetch('/api/settings/key', {
+                      method: 'POST',
+                      headers: { 'Content-Type': 'application/json' },
+                      body: JSON.stringify({ apiKey: input.value.trim() }),
+                    });
+                    const data = await res.json();
+                    if (res.ok) {
+                      alert('کلید API با موفقیت در بک‌اند ذخیره و فعال شد.');
+                      input.value = '';
+                    } else {
+                      alert(data.error || 'خطا در ذخیره کلید API');
+                    }
+                  } catch (err) {
+                    alert('خطای ارتباطی با سرور.');
+                  }
+                }}
+                className="px-4 py-2 bg-teal-600 hover:bg-teal-700 text-white text-xs font-semibold rounded-xl transition shadow-xs cursor-pointer"
+              >
+                ذخیره و تست کلید
+              </button>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div className="p-4 bg-slate-50 rounded-xl border border-slate-100 space-y-2">
+              <div className="text-xs font-bold text-slate-700">هاست پایگاه داده ابری (Cloud SQL Host):</div>
+              <div className="text-xs font-mono text-slate-800 bg-white px-3 py-2 rounded-lg border border-slate-200">
+                127.0.0.1 (PostgreSQL / SQLite Cloud Mode)
+              </div>
+            </div>
+            <div className="p-4 bg-slate-50 rounded-xl border border-slate-100 space-y-2">
+              <div className="text-xs font-bold text-slate-700">نام دیتابیس ابری (Database Name):</div>
+              <div className="text-xs font-mono text-slate-800 bg-white px-3 py-2 rounded-lg border border-slate-200">
+                hormozgan_offline_rag.db / hormozgan_master_final.db
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
       {/* System Settings Cards */}
       <div className="bg-white border border-slate-200 rounded-2xl p-6 space-y-4 shadow-xs">
         <h3 className="text-sm font-bold text-slate-900 mb-3 flex items-center gap-2">

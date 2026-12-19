@@ -113,6 +113,7 @@ export function VoiceStudioView({
   const [speechPitch, setSpeechPitch] = useState<number>(1.0); // 0.5 - 2.0
   const [availableVoices, setAvailableVoices] = useState<SpeechSynthesisVoice[]>([]);
   const [selectedVoiceUri, setSelectedVoiceUri] = useState<string>('');
+  const [speechDebugLog, setSpeechDebugLog] = useState<string>('آماده برای تست سلامت Web Speech API و بلندگو.');
 
   useEffect(() => {
     if ('speechSynthesis' in window) {
@@ -128,6 +129,64 @@ export function VoiceStudioView({
       window.speechSynthesis.onvoiceschanged = updateVoices;
     }
   }, [selectedVoiceUri]);
+
+  // Web Speech API Live Recognition State & Regional Dialects
+  const [isWebSpeechRecognizing, setIsWebSpeechRecognizing] = useState(false);
+  const [selectedDialect, setSelectedDialect] = useState<string>('fa-IR');
+
+  const toggleWebSpeechRecognition = () => {
+    const SpeechRecognitionAPI = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
+    if (!SpeechRecognitionAPI) {
+      setTranscribeError('مرورگر شما از Web Speech API پشتیبانی نمی‌کند.');
+      return;
+    }
+
+    if (isWebSpeechRecognizing) {
+      setIsWebSpeechRecognizing(false);
+      return;
+    }
+
+    try {
+      const recognition = new SpeechRecognitionAPI();
+      recognition.lang = selectedDialect.startsWith('fa') ? 'fa-IR' : selectedDialect;
+      recognition.interimResults = true;
+      recognition.maxAlternatives = 1;
+
+      recognition.onstart = () => {
+        setIsWebSpeechRecognizing(true);
+        setTranscribeError(null);
+      };
+
+      recognition.onresult = (event: any) => {
+        let interim = '';
+        let final = '';
+        for (let i = event.resultIndex; i < event.results.length; i++) {
+          const transcript = event.results[i][0].transcript;
+          if (event.results[i].isFinal) {
+            final += transcript;
+          } else {
+            interim += transcript;
+          }
+        }
+        const text = final || interim;
+        setTranscriptText(text);
+      };
+
+      recognition.onerror = (event: any) => {
+        console.warn('Speech recognition error:', event.error);
+        setIsWebSpeechRecognizing(false);
+      };
+
+      recognition.onend = () => {
+        setIsWebSpeechRecognizing(false);
+      };
+
+      recognition.start();
+    } catch (e: unknown) {
+      setTranscribeError(e instanceof Error ? e.message : 'تشخیص گفتار فعال نشد.');
+      setIsWebSpeechRecognizing(false);
+    }
+  };
 
   // Audio spectrum visualizer bars state
   const [spectrumBars, setSpectrumBars] = useState<number[]>([30, 60, 40, 80, 50, 70, 90, 45, 65, 35]);
@@ -679,30 +738,45 @@ export function VoiceStudioView({
               </div>
             )}
 
-            <div className="pt-3 border-t border-slate-200 flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => {
-                  const text = 'توجه؛ دستیار صوتی رانندگی هرمزگان فعال است. سرعت مجاز را رعایت کنید و از رانندگی لذت ببرید.';
-                  if ('speechSynthesis' in window) {
-                    window.speechSynthesis.resume();
-                    window.speechSynthesis.cancel();
-                    const ut = new SpeechSynthesisUtterance(text);
-                    ut.lang = 'fa-IR';
-                    ut.rate = speechRate;
-                    ut.pitch = speechPitch;
-                    ut.volume = voiceVolume / 100;
-                    if (selectedVoiceUri) {
-                      const found = availableVoices.find(v => v.voiceURI === selectedVoiceUri);
-                      if (found) ut.voice = found;
+            <div className="pt-3 border-t border-slate-200 space-y-2">
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const text = 'تست دیباگ Web Speech API؛ سامانه صوتی هرمزگان آماده و بلندگوها فعال هستند.';
+                    if (!('speechSynthesis' in window)) {
+                      setSpeechDebugLog('خطا: مرورگر شما از Web Speech API پشتیبانی نمی‌کند.');
+                      return;
                     }
-                    window.speechSynthesis.speak(ut);
-                  }
-                }}
-                className="flex-1 py-2.5 bg-teal-700 hover:bg-teal-800 text-white rounded-xl text-xs font-bold transition shadow-sm cursor-pointer"
-              >
-                🔊 تست صوتی دستورات رانندگی (با تنظیمات انتخابی)
-              </button>
+                    try {
+                      window.speechSynthesis.resume();
+                      window.speechSynthesis.cancel();
+                      const ut = new SpeechSynthesisUtterance(text);
+                      ut.lang = 'fa-IR';
+                      ut.rate = speechRate;
+                      ut.pitch = speechPitch;
+                      ut.volume = voiceVolume / 100;
+                      if (selectedVoiceUri) {
+                        const found = availableVoices.find(v => v.voiceURI === selectedVoiceUri);
+                        if (found) ut.voice = found;
+                      }
+                      ut.onstart = () => setSpeechDebugLog('وضعیت: در حال پخش صوتی موفق در بلندگو...');
+                      ut.onend = () => setSpeechDebugLog('وضعیت: پخش صوتی با موفقیت پایان یافت.');
+                      ut.onerror = (e) => setSpeechDebugLog(`خطای سنتز صوتی: ${e.error}`);
+                      window.speechSynthesis.speak(ut);
+                      setSpeechDebugLog('وضعیت: دستور صوتی به صف ارسال شد.');
+                    } catch (err: unknown) {
+                      setSpeechDebugLog(`خطا در اجرای تست صوتی: ${err instanceof Error ? err.message : String(err)}`);
+                    }
+                  }}
+                  className="flex-1 py-2.5 bg-teal-700 hover:bg-teal-800 text-white rounded-xl text-xs font-bold transition shadow-sm cursor-pointer"
+                >
+                  🩺 تست فوری و دیباگ Web Speech API
+                </button>
+              </div>
+              <div className="bg-slate-900 text-teal-300 font-mono text-[11px] p-2.5 rounded-xl border border-slate-800 truncate">
+                {speechDebugLog}
+              </div>
             </div>
           </div>
 
@@ -853,40 +927,70 @@ export function VoiceStudioView({
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2.5">
-            <button
-              type="button"
-              onClick={handleToggleClipRecord}
-              disabled={transcribingClip}
-              className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                recordingClip
-                  ? 'bg-red-600 hover:bg-red-700 text-white'
-                  : 'bg-teal-700 hover:bg-teal-800 text-white'
-              }`}
-            >
-              {recordingClip ? (
-                <>
-                  <Square className="w-3.5 h-3.5 fill-current" aria-hidden="true" />
-                  توقف ضبط
-                </>
-              ) : (
-                <>
-                  <Mic className="w-3.5 h-3.5" aria-hidden="true" />
-                  ضبط یادداشت صوتی
-                </>
-              )}
-            </button>
+          <div className="space-y-3">
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1">انتخاب گویش و لهجه منطقه‌ای (Regional Dialects):</label>
+              <select
+                value={selectedDialect}
+                onChange={(e) => setSelectedDialect(e.target.value)}
+                className="w-full sm:w-72 px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl text-slate-900 font-bold focus:outline-none focus:ring-2 focus:ring-teal-700/20"
+              >
+                <option value="fa-IR">فارسی معیار (استان هرمزگان)</option>
+                <option value="fa-BND">گویش بندری (بندرعباس و قشم)</option>
+                <option value="fa-MIN">گویش مینابی (میناب)</option>
+                <option value="fa-BST">گویش بستکی / اچمی</option>
+                <option value="fa-BAL">بلوچی مکرانی (جسک و بشاگرد)</option>
+              </select>
+            </div>
 
-            <label className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer">
-              <FileAudio className="w-3.5 h-3.5 text-teal-700" aria-hidden="true" />
-              آپلود فایل صوتی
-              <input
-                type="file"
-                accept="audio/*"
-                onChange={handleAudioFileUpload}
-                className="sr-only"
-              />
-            </label>
+            <div className="flex flex-wrap items-center gap-2.5">
+              <button
+                type="button"
+                onClick={handleToggleClipRecord}
+                disabled={transcribingClip}
+                className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  recordingClip
+                    ? 'bg-red-600 hover:bg-red-700 text-white'
+                    : 'bg-teal-700 hover:bg-teal-800 text-white'
+                }`}
+              >
+                {recordingClip ? (
+                  <>
+                    <Square className="w-3.5 h-3.5 fill-current" aria-hidden="true" />
+                    توقف ضبط
+                  </>
+                ) : (
+                  <>
+                    <Mic className="w-3.5 h-3.5" aria-hidden="true" />
+                    ضبط یادداشت صوتی
+                  </>
+                )}
+              </button>
+
+              <button
+                type="button"
+                onClick={toggleWebSpeechRecognition}
+                className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  isWebSpeechRecognizing
+                    ? 'bg-amber-600 hover:bg-amber-700 text-white animate-pulse'
+                    : 'bg-cyan-700 hover:bg-cyan-800 text-white'
+                }`}
+              >
+                <Mic className="w-3.5 h-3.5" />
+                {isWebSpeechRecognizing ? 'در حال گوش دادن (Web Speech API)...' : '🗣️ تشخیص گفتار زنده (Web Speech API)'}
+              </button>
+
+              <label className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer">
+                <FileAudio className="w-3.5 h-3.5 text-teal-700" aria-hidden="true" />
+                آپلود فایل صوتی
+                <input
+                  type="file"
+                  accept="audio/*"
+                  onChange={handleAudioFileUpload}
+                  className="sr-only"
+                />
+              </label>
+            </div>
 
             {transcribingClip && (
               <span className="inline-flex items-center gap-1.5 text-xs text-teal-800 font-semibold">
