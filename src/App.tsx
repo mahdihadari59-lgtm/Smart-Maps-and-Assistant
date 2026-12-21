@@ -59,7 +59,19 @@ export default function App() {
   const { user, loading: authLoading, authError, signInWithGoogle, signOutUser, getFreshToken } =
     useAuth();
 
-  const [activeTab, setActiveTab] = useState<WorkspaceTab>('dashboard');
+  const [activeTab, setActiveTab] = useState<WorkspaceTab>(() => {
+    if (typeof window === 'undefined') return 'dashboard';
+    const tabParam = new URLSearchParams(window.location.search).get('tab');
+    const validTabs: WorkspaceTab[] = [
+      'dashboard', 'emergency', 'weather', 'neighborhoods', 'translator', 'premium',
+      'ai', 'driving', 'gps-route', 'workbench', 'traffic', 'roads', 'graph',
+      'pipeline', 'tourism', 'culture', 'business', 'analytics', 'database',
+      'batch', 'voice', 'counties', 'settings',
+    ];
+    return tabParam && validTabs.includes(tabParam as WorkspaceTab)
+      ? (tabParam as WorkspaceTab)
+      : 'dashboard';
+  });
   const [records, setRecords] = useState<GeoRecord[]>(() => buildPreviewSeed());
   const [logs, setLogs] = useState<EnrichmentLogEntry[]>([]);
   const [dataLoading, setDataLoading] = useState(false);

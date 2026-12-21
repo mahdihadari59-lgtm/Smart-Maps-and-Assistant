@@ -16,17 +16,30 @@ export default defineConfig(() => {
       tailwindcss(),
       VitePWA({
         registerType: 'autoUpdate',
-        includeAssets: ['favicon.ico', 'apple-touch-icon.png', 'icon.svg'],
+        includeAssets: [
+          'favicon.ico',
+          'apple-touch-icon.png',
+          'icon.svg',
+          'pwa-192x192.png',
+          'pwa-512x512.png',
+          'pwa-maskable-512x512.png',
+        ],
         manifest: {
           id: '/',
           name: 'سامانه هوشمند هرمزگان (HDP)',
-          short_name: 'هرمزگان هوشمند',
-          description: 'سامانه جامع هوشمند گراف دانش، ژئواینتلیجنس، ترافیک و ناوبری استان هرمزگان',
+          short_name: 'هرمزگان HDP',
+          description:
+            'سامانه جامع هوشمند گراف دانش، ژئواینتلیجنس، ترافیک و ناوبری استان هرمزگان',
+          lang: 'fa',
+          dir: 'rtl',
           theme_color: '#0f766e',
-          background_color: '#ffffff',
+          background_color: '#0f172a',
           display: 'standalone',
+          orientation: 'portrait-primary',
           start_url: '/',
           scope: '/',
+          categories: ['navigation', 'travel', 'utilities'],
+          prefer_related_applications: false,
           icons: [
             {
               src: '/pwa-192x192.png',
@@ -47,9 +60,63 @@ export default defineConfig(() => {
               purpose: 'maskable',
             },
           ],
+          shortcuts: [
+            {
+              name: 'مسیریابی GPS زنده',
+              short_name: 'مسیریابی',
+              description: 'باز کردن ناوبری زنده و دستیار صوتی رانندگی هرمزگان',
+              url: '/?tab=gps-route',
+              icons: [{ src: '/pwa-192x192.png', sizes: '192x192', type: 'image/png' }],
+            },
+            {
+              name: 'تماس اضطراری ۱۱۵',
+              short_name: 'اضطراری',
+              description: 'دسترسی سریع به شماره‌های امداد و اورژانس استان هرمزگان',
+              url: '/?tab=emergency',
+              icons: [{ src: '/pwa-192x192.png', sizes: '192x192', type: 'image/png' }],
+            },
+            {
+              name: 'هواشناسی خلیج فارس',
+              short_name: 'هواشناسی',
+              description: 'پایش دریایی، باد و وضعیت آب‌وهوای ۱۳ شهرستان',
+              url: '/?tab=weather',
+              icons: [{ src: '/pwa-192x192.png', sizes: '192x192', type: 'image/png' }],
+            },
+          ],
         },
         workbox: {
-          maximumFileSizeToCacheInBytes: 5 * 1024 * 1024, // 5MB limit
+          maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
+          globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],
+          runtimeCaching: [
+            {
+              urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,
+              handler: 'CacheFirst',
+              options: {
+                cacheName: 'google-fonts-cache',
+                expiration: {
+                  maxEntries: 10,
+                  maxAgeSeconds: 60 * 60 * 24 * 365,
+                },
+                cacheableResponse: {
+                  statuses: [0, 200],
+                },
+              },
+            },
+            {
+              urlPattern: /^https:\/\/fonts\.gstatic\.com\/.*/i,
+              handler: 'CacheFirst',
+              options: {
+                cacheName: 'gstatic-fonts-cache',
+                expiration: {
+                  maxEntries: 10,
+                  maxAgeSeconds: 60 * 60 * 24 * 365,
+                },
+                cacheableResponse: {
+                  statuses: [0, 200],
+                },
+              },
+            },
+          ],
         },
         devOptions: {
           enabled: true,

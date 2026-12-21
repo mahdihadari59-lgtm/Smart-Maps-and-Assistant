@@ -1,0 +1,62 @@
+{
+  "packageId": "ir.hormozgan.hdp",
+  "host": "ais-pre-6rjh7fdq7fiuflfxshdwta-493919582025.us-west1.run.app",
+  "name": "سامانه هوشمند هرمزگان (HDP)",
+  "launcherName": "هرمزگان HDP",
+  "display": "standalone",
+  "themeColor": "#0F766E",
+  "themeColorDark": "#0F172A",
+  "navigationColor": "#0F172A",
+  "navigationColorDark": "#0F172A",
+  "navigationDividerColor": "#0F766E",
+  "navigationDividerColorDark": "#0F766E",
+  "backgroundColor": "#0F172A",
+  "enableNotifications": true,
+  "startUrl": "/",
+  "iconUrl": "https://ais-pre-6rjh7fdq7fiuflfxshdwta-493919582025.us-west1.run.app/pwa-512x512.png",
+  "maskableIconUrl": "https://ais-pre-6rjh7fdq7fiuflfxshdwta-493919582025.us-west1.run.app/pwa-maskable-512x512.png",
+  "splashScreenFadeOutDuration": 300,
+  "signingKey": {
+    "path": "./android-upload-key.keystore",
+    "alias": "smartmap"
+  },
+  "appVersionName": "1.0.0",
+  "appVersionCode": 1,
+  "shortcuts": [
+    {
+      "name": "مسیریابی GPS زنده",
+      "shortName": "مسیریابی",
+      "url": "https://ais-pre-6rjh7fdq7fiuflfxshdwta-493919582025.us-west1.run.app/?tab=gps-route",
+      "chosenIconUrl": "https://ais-pre-6rjh7fdq7fiuflfxshdwta-493919582025.us-west1.run.app/pwa-192x192.png"
+    },
+    {
+      "name": "تماس اضطراری ۱۱۵",
+      "shortName": "اضطراری",
+      "url": "https://ais-pre-6rjh7fdq7fiuflfxshdwta-493919582025.us-west1.run.app/?tab=emergency",
+      "chosenIconUrl": "https://ais-pre-6rjh7fdq7fiuflfxshdwta-493919582025.us-west1.run.app/pwa-192x192.png"
+    },
+    {
+      "name": "هواشناسی خلیج فارس",
+      "shortName": "هواشناسی",
+      "url": "https://ais-pre-6rjh7fdq7fiuflfxshdwta-493919582025.us-west1.run.app/?tab=weather",
+      "chosenIconUrl": "https://ais-pre-6rjh7fdq7fiuflfxshdwta-493919582025.us-west1.run.app/pwa-192x192.png"
+    }
+  ],
+  "generatorApp": "bubblewrap-cli",
+  "webManifestUrl": "https://ais-pre-6rjh7fdq7fiuflfxshdwta-493919582025.us-west1.run.app/manifest.webmanifest",
+  "fallbackType": "customtabs",
+  "features": {
+    "locationDelegation": {
+      "enabled": true
+    }
+  },
+  "alphaDependencies": {
+    "enabled": false
+  },
+  "enableSiteSettingsShortcut": true,
+  "isChromeOSOnly": false,
+  "isMetaQuest": false,
+  "fullScopeUrl": "https://ais-pre-6rjh7fdq7fiuflfxshdwta-493919582025.us-west1.run.app/",
+  "minSdkVersion": 23,
+  "orientation": "portrait"
+}

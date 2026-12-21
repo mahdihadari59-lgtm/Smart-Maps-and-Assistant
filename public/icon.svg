@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0f766e" />
+      <stop offset="55%" stop-color="#0d5c63" />
+      <stop offset="100%" stop-color="#0f172a" />
+    </linearGradient>
+    <linearGradient id="sun" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#fde68a" />
+      <stop offset="100%" stop-color="#f59e0b" />
+    </linearGradient>
+    <linearGradient id="wave1" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#22d3ee" />
+      <stop offset="100%" stop-color="#06b6d4" />
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="url(#bg)" />
+  <circle cx="256" cy="256" r="168" fill="none" stroke="#5eead4" stroke-opacity="0.28" stroke-width="10" />
+  <circle cx="256" cy="216" r="72" fill="url(#sun)" />
+  <!-- Compass Star -->
+  <polygon points="256,88 278,194 256,174 234,194" fill="#ffffff" />
+  <polygon points="256,344 274,262 256,278 238,262" fill="#e2e8f0" fill-opacity="0.85" />
+  <polygon points="108,216 202,198 184,216 202,234" fill="#e2e8f0" fill-opacity="0.9" />
+  <polygon points="404,216 310,198 328,216 310,234" fill="#e2e8f0" fill-opacity="0.9" />
+  <!-- Persian Gulf Waves -->
+  <path d="M84,296 C140,256 196,336 256,296 C316,256 372,336 428,296 L428,354 C372,394 316,314 256,354 C196,394 140,314 84,354 Z" fill="url(#wave1)" />
+  <path d="M96,348 C150,316 202,380 256,348 C310,316 362,380 416,348 L416,394 C362,424 310,368 256,394 C202,424 150,368 96,394 Z" fill="#99f6e4" fill-opacity="0.85" />
+  <!-- HDP Emblem Circle -->
+  <circle cx="256" cy="216" r="24" fill="#0f172a" stroke="#5eead4" stroke-width="5" />
+  <circle cx="256" cy="216" r="8" fill="#fde68a" />
+</svg>

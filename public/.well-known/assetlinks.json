@@ -1,0 +1,12 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "ir.hormozgan.hdp",
+      "sha256_cert_fingerprints": [
+        "F4:5C:85:1E:84:37:AA:18:3C:C5:65:16:57:2D:AD:99:BB:D7:80:02:06:07:4D:C5:8F:50:9C:A3:0E:C9:6F:5A"
+      ]
+    }
+  }
+]
