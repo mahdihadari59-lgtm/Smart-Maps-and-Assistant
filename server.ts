@@ -80,9 +80,15 @@ async function startServer() {
   });
 
   app.get('/api/settings/config', (_req, res) => {
-    const hasKey = Boolean(process.env.GEMINI_API_KEY && process.env.GEMINI_API_KEY !== 'replace_with_a_Gemini_API_key');
+    const hasKey = Boolean(
+      process.env.GEMINI_API_KEY && process.env.GEMINI_API_KEY !== 'replace_with_a_Gemini_API_key'
+    );
+    const rawMapbox = (process.env.MAPBOX_ACCESS_TOKEN || process.env.VITE_MAPBOX_ACCESS_TOKEN || '').trim();
+    const publicMapboxToken = rawMapbox.startsWith('pk.') ? rawMapbox : '';
     res.json({
       geminiConfigured: hasKey,
+      mapboxConfigured: Boolean(publicMapboxToken),
+      mapboxToken: publicMapboxToken,
       cloudHost: process.env.SQL_HOST ?? '127.0.0.1',
       dbName: process.env.SQL_DB_NAME ?? 'hormozgan_offline_rag.db',
       activeModels: ['gemini-4-hydrogen', 'gemini-3.1-flash-lite'],

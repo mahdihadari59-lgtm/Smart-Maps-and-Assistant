@@ -1,0 +1,346 @@
+{
+  "entities": {
+    "TrafficReport": {
+      "title": "TrafficReport",
+      "description": "Public crowdsourced traffic congestion, accident, road closure, or hazard report on the Hormozgan Province map.",
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "enum": ["congestion", "accident", "crisis", "road_closure", "hazard", "speed_trap"],
+          "description": "Incident category including road accidents, crises, speed traps, closures, congestion, and hazards."
+        },
+        "severity": {
+          "type": "string",
+          "enum": ["low", "medium", "high", "critical"],
+          "description": "Traffic impact or danger level."
+        },
+        "title": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 120,
+          "description": "Short Persian or English headline for the incident."
+        },
+        "description": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 500,
+          "description": "Optional extra details from the reporter."
+        },
+        "city": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 60,
+          "description": "City or highway corridor name inside Hormozgan Province."
+        },
+        "lat": {
+          "type": "number",
+          "description": "WGS84 latitude within Hormozgan Province (25.0 to 28.6)."
+        },
+        "lon": {
+          "type": "number",
+          "description": "WGS84 longitude within Hormozgan Province (52.5 to 59.5)."
+        },
+        "reporterId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the reporting citizen."
+        },
+        "reporterName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60,
+          "description": "Non-PII public display label of the reporter."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["active", "resolved"],
+          "description": "Lifecycle status; resolved is terminal for non-admin updates."
+        },
+        "visibility": {
+          "type": "string",
+          "enum": ["public"],
+          "description": "Explicit visibility flag for safe public list queries."
+        },
+        "confirmations": {
+          "type": "integer",
+          "description": "Community confirmation count (starts at 1, increments by 1)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last-updated timestamp."
+        }
+      },
+      "required": [
+        "type",
+        "severity",
+        "title",
+        "description",
+        "city",
+        "lat",
+        "lon",
+        "reporterId",
+        "reporterName",
+        "status",
+        "visibility",
+        "confirmations",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "TrafficConfirmation": {
+      "title": "TrafficConfirmation",
+      "description": "Per-user confirmation record preventing duplicate upvotes on a TrafficReport.",
+      "type": "object",
+      "properties": {
+        "reportId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Parent traffic_reports document ID."
+        },
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the confirming citizen."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server confirmation timestamp."
+        }
+      },
+      "required": ["reportId", "userId", "createdAt"]
+    },
+    "VoiceReport": {
+      "title": "VoiceReport",
+      "description": "Compact metadata for user-recorded voice accident and road crisis reports in Hormozgan Province.",
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "enum": ["congestion", "accident", "crisis", "road_closure", "hazard", "speed_trap"],
+          "description": "Incident category for the voice report."
+        },
+        "severity": {
+          "type": "string",
+          "enum": ["low", "medium", "high", "critical"],
+          "description": "Urgency or danger level."
+        },
+        "title": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 120,
+          "description": "Short headline for the voice report."
+        },
+        "transcript": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 1000,
+          "description": "Optional live Persian speech-to-text transcript or driver note."
+        },
+        "city": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 60,
+          "description": "City or highway corridor name inside Hormozgan Province."
+        },
+        "lat": {
+          "type": "number",
+          "description": "WGS84 latitude within Hormozgan Province (25.0 to 28.6)."
+        },
+        "lon": {
+          "type": "number",
+          "description": "WGS84 longitude within Hormozgan Province (52.5 to 59.5)."
+        },
+        "durationSec": {
+          "type": "integer",
+          "description": "Recorded audio length in seconds (1 to 60)."
+        },
+        "mimeType": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 64,
+          "description": "Recorded MIME type (e.g. audio/webm or audio/mp4)."
+        },
+        "audioSizeBytes": {
+          "type": "integer",
+          "description": "Approximate compressed audio size in bytes (<= 480000)."
+        },
+        "reporterId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the reporting driver."
+        },
+        "reporterName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60,
+          "description": "Non-PII public display label of the reporter."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["active", "resolved"],
+          "description": "Lifecycle status; resolved is terminal for non-admin updates."
+        },
+        "visibility": {
+          "type": "string",
+          "enum": ["public"],
+          "description": "Explicit visibility flag for safe public list queries."
+        },
+        "confirmations": {
+          "type": "integer",
+          "description": "Community confirmation count (starts at 1, increments by 1)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last-updated timestamp."
+        }
+      },
+      "required": [
+        "type",
+        "severity",
+        "title",
+        "transcript",
+        "city",
+        "lat",
+        "lon",
+        "durationSec",
+        "mimeType",
+        "audioSizeBytes",
+        "reporterId",
+        "reporterName",
+        "status",
+        "visibility",
+        "confirmations",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "VoiceAudioClip": {
+      "title": "VoiceAudioClip",
+      "description": "Immutable compressed base64 audio clip stored separately to keep voice_reports list queries lightweight.",
+      "type": "object",
+      "properties": {
+        "voiceId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Parent voice_reports document ID."
+        },
+        "audioDataUrl": {
+          "type": "string",
+          "minLength": 30,
+          "maxLength": 650000,
+          "pattern": "^data:audio/[a-zA-Z0-9.+;=_-]+;base64,[A-Za-z0-9+/=]+$",
+          "description": "Bounded base64 audio data URL."
+        },
+        "mimeType": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 64,
+          "description": "Recorded MIME type."
+        },
+        "durationSec": {
+          "type": "integer",
+          "description": "Recorded audio length in seconds (1 to 60)."
+        },
+        "reporterId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the reporting driver."
+        },
+        "visibility": {
+          "type": "string",
+          "enum": ["public"],
+          "description": "Explicit visibility flag matching parent report."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        }
+      },
+      "required": [
+        "voiceId",
+        "audioDataUrl",
+        "mimeType",
+        "durationSec",
+        "reporterId",
+        "visibility",
+        "createdAt"
+      ]
+    },
+    "VoiceConfirmation": {
+      "title": "VoiceConfirmation",
+      "description": "Per-user confirmation record preventing duplicate upvotes on a VoiceReport.",
+      "type": "object",
+      "properties": {
+        "voiceId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Parent voice_reports document ID."
+        },
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the confirming citizen."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server confirmation timestamp."
+        }
+      },
+      "required": ["voiceId", "userId", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/traffic_reports/{reportId}": {
+      "schema": { "$ref": "#/entities/TrafficReport" },
+      "description": "Public real-time crowdsourced traffic congestion, crisis, and accident reports in Hormozgan Province."
+    },
+    "/traffic_reports/{reportId}/confirmations/{userId}": {
+      "schema": { "$ref": "#/entities/TrafficConfirmation" },
+      "description": "Atomic per-user confirmation markers preventing duplicate upvote spam."
+    },
+    "/voice_reports/{voiceId}": {
+      "schema": { "$ref": "#/entities/VoiceReport" },
+      "description": "Lightweight metadata for crowdsourced voice reports of accidents and road crises in Hormozgan Province."
+    },
+    "/voice_reports/{voiceId}/audio/{clipId}": {
+      "schema": { "$ref": "#/entities/VoiceAudioClip" },
+      "description": "On-demand immutable audio recording payloads linked to voice_reports."
+    },
+    "/voice_reports/{voiceId}/confirmations/{userId}": {
+      "schema": { "$ref": "#/entities/VoiceConfirmation" },
+      "description": "Atomic per-user confirmation markers for voice reports."
+    }
+  }
+}

@@ -37,6 +37,9 @@ import { EmergencyView } from './components/EmergencyView.tsx';
 import { PwaInstallBanner } from './components/PwaInstallBanner.tsx';
 import { AddPoiModal } from './components/AddPoiModal.tsx';
 import { PopupModalManager } from './components/PopupModalManager.tsx';
+import { FloatingVoiceRecorder } from './components/FloatingVoiceRecorder.tsx';
+import { subscribeActiveVoiceReports } from './lib/voiceReports.ts';
+import type { VoiceReport } from './types/voiceReport.ts';
 import type {
   ChatMessage,
   ComputedRoutePlan,
@@ -96,6 +99,38 @@ export default function App() {
   const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
   const [chatDraft, setChatDraft] = useState('');
   const [pendingRoutingGoal, setPendingRoutingGoal] = useState('');
+
+  // Global real-time Firestore voice reports (single shared listener)
+  const [voiceReports, setVoiceReports] = useState<VoiceReport[]>([]);
+  const [voiceLoading, setVoiceLoading] = useState<boolean>(true);
+  const [voiceError, setVoiceError] = useState<string | null>(null);
+  const [focusVoiceTarget, setFocusVoiceTarget] = useState<{
+    id: string;
+    lat: number;
+    lon: number;
+    nonce: number;
+  } | null>(null);
+  const [voiceOpenRequest, setVoiceOpenRequest] = useState<{
+    tab: 'record' | 'feed';
+    nonce: number;
+  } | null>(null);
+
+  useEffect(() => {
+    setVoiceLoading(true);
+    setVoiceError(null);
+    const unsub = subscribeActiveVoiceReports(
+      (items) => {
+        setVoiceReports(items);
+        setVoiceLoading(false);
+        setVoiceError(null);
+      },
+      (msg) => {
+        setVoiceLoading(false);
+        setVoiceError(msg);
+      }
+    );
+    return () => unsub();
+  }, []);
 
   // Persist records to offline SQLite local cache whenever updated
   useEffect(() => {
@@ -516,6 +551,11 @@ export default function App() {
                 selectedId={selectedId}
                 onSelectRecord={(rec) => setSelectedId(rec.id)}
                 activeRoute={activeRoute}
+                voiceReports={voiceReports}
+                focusVoiceTarget={focusVoiceTarget}
+                onOpenVoiceRecorder={() =>
+                  setVoiceOpenRequest({ tab: 'feed', nonce: Date.now() })
+                }
               />
               <PoiTable
                 records={filteredRecords}
@@ -597,6 +637,21 @@ export default function App() {
         onSubmit={handleAddRecord}
       />
       <PopupModalManager records={records} />
+      <FloatingVoiceRecorder
+        voiceReports={voiceReports}
+        loading={voiceLoading}
+        error={voiceError}
+        externalOpenRequest={voiceOpenRequest}
+        onFocusVoiceOnMap={(report) => {
+          setFocusVoiceTarget({
+            id: report.id,
+            lat: report.lat,
+            lon: report.lon,
+            nonce: Date.now(),
+          });
+          setActiveTab('workbench');
+        }}
+      />
     </div>
   );
 }

@@ -1,0 +1,325 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidTrafficReportShape(data) {
+      return data.type in ['congestion', 'accident', 'crisis', 'road_closure', 'hazard', 'speed_trap']
+        && data.severity in ['low', 'medium', 'high', 'critical']
+        && data.title is string && data.title.size() >= 3 && data.title.size() <= 120
+        && data.description is string && data.description.size() <= 500
+        && data.city is string && data.city.size() >= 2 && data.city.size() <= 60
+        && data.lat is number && data.lat >= 25.0 && data.lat <= 28.6
+        && data.lon is number && data.lon >= 52.5 && data.lon <= 59.5
+        && data.reporterId is string && isValidId(data.reporterId)
+        && data.reporterName is string && data.reporterName.size() >= 1 && data.reporterName.size() <= 60
+        && data.status in ['active', 'resolved']
+        && data.visibility == 'public'
+        && data.confirmations is int && data.confirmations >= 1 && data.confirmations <= 100000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidTrafficReportCreate(data) {
+      return data.keys().hasAll([
+          'type', 'severity', 'title', 'description', 'city',
+          'lat', 'lon', 'reporterId', 'reporterName',
+          'status', 'visibility', 'confirmations', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'type', 'severity', 'title', 'description', 'city',
+          'lat', 'lon', 'reporterId', 'reporterName',
+          'status', 'visibility', 'confirmations', 'createdAt', 'updatedAt'
+        ])
+        && isValidTrafficReportShape(data)
+        && data.reporterId == request.auth.uid
+        && data.status == 'active'
+        && data.confirmations == 1
+        && data.createdAt == request.time
+        && data.updatedAt == request.time;
+    }
+
+    function isValidTrafficReportUpdate(data) {
+      return data.keys().hasAll([
+          'type', 'severity', 'title', 'description', 'city',
+          'lat', 'lon', 'reporterId', 'reporterName',
+          'status', 'visibility', 'confirmations', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'type', 'severity', 'title', 'description', 'city',
+          'lat', 'lon', 'reporterId', 'reporterName',
+          'status', 'visibility', 'confirmations', 'createdAt', 'updatedAt'
+        ])
+        && isValidTrafficReportShape(data)
+        && data.reporterId == existing().reporterId
+        && data.createdAt == existing().createdAt
+        && data.updatedAt == request.time;
+    }
+
+    function isValidConfirmationCreate(data, reportId, userId) {
+      return data.keys().hasAll(['reportId', 'userId', 'createdAt'])
+        && data.keys().hasOnly(['reportId', 'userId', 'createdAt'])
+        && isValidId(data.reportId) && data.reportId == reportId
+        && isValidId(data.userId) && data.userId == userId
+        && data.userId == request.auth.uid
+        && data.createdAt == request.time;
+    }
+
+    function isValidVoiceReportShape(data) {
+      return data.type in ['congestion', 'accident', 'crisis', 'road_closure', 'hazard', 'speed_trap']
+        && data.severity in ['low', 'medium', 'high', 'critical']
+        && data.title is string && data.title.size() >= 3 && data.title.size() <= 120
+        && data.transcript is string && data.transcript.size() <= 1000
+        && data.city is string && data.city.size() >= 2 && data.city.size() <= 60
+        && data.lat is number && data.lat >= 25.0 && data.lat <= 28.6
+        && data.lon is number && data.lon >= 52.5 && data.lon <= 59.5
+        && data.durationSec is int && data.durationSec >= 1 && data.durationSec <= 60
+        && data.mimeType is string && data.mimeType.size() >= 5 && data.mimeType.size() <= 64
+        && data.audioSizeBytes is int && data.audioSizeBytes >= 100 && data.audioSizeBytes <= 480000
+        && data.reporterId is string && isValidId(data.reporterId)
+        && data.reporterName is string && data.reporterName.size() >= 1 && data.reporterName.size() <= 60
+        && data.status in ['active', 'resolved']
+        && data.visibility == 'public'
+        && data.confirmations is int && data.confirmations >= 1 && data.confirmations <= 100000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidVoiceReportCreate(data) {
+      return data.keys().hasAll([
+          'type', 'severity', 'title', 'transcript', 'city',
+          'lat', 'lon', 'durationSec', 'mimeType', 'audioSizeBytes',
+          'reporterId', 'reporterName', 'status', 'visibility',
+          'confirmations', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'type', 'severity', 'title', 'transcript', 'city',
+          'lat', 'lon', 'durationSec', 'mimeType', 'audioSizeBytes',
+          'reporterId', 'reporterName', 'status', 'visibility',
+          'confirmations', 'createdAt', 'updatedAt'
+        ])
+        && isValidVoiceReportShape(data)
+        && data.reporterId == request.auth.uid
+        && data.status == 'active'
+        && data.confirmations == 1
+        && data.createdAt == request.time
+        && data.updatedAt == request.time;
+    }
+
+    function isValidVoiceReportUpdate(data) {
+      return data.keys().hasAll([
+          'type', 'severity', 'title', 'transcript', 'city',
+          'lat', 'lon', 'durationSec', 'mimeType', 'audioSizeBytes',
+          'reporterId', 'reporterName', 'status', 'visibility',
+          'confirmations', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'type', 'severity', 'title', 'transcript', 'city',
+          'lat', 'lon', 'durationSec', 'mimeType', 'audioSizeBytes',
+          'reporterId', 'reporterName', 'status', 'visibility',
+          'confirmations', 'createdAt', 'updatedAt'
+        ])
+        && isValidVoiceReportShape(data)
+        && data.reporterId == existing().reporterId
+        && data.createdAt == existing().createdAt
+        && data.updatedAt == request.time;
+    }
+
+    function isValidVoiceAudioClipCreate(data, voiceId) {
+      return data.keys().hasAll([
+          'voiceId', 'audioDataUrl', 'mimeType', 'durationSec',
+          'reporterId', 'visibility', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'voiceId', 'audioDataUrl', 'mimeType', 'durationSec',
+          'reporterId', 'visibility', 'createdAt'
+        ])
+        && isValidId(data.voiceId) && data.voiceId == voiceId
+        && data.audioDataUrl is string
+        && data.audioDataUrl.size() >= 30 && data.audioDataUrl.size() <= 650000
+        && data.audioDataUrl.matches('^data:audio/[a-zA-Z0-9.+;=_-]+;base64,[A-Za-z0-9+/=]+$')
+        && data.mimeType is string && data.mimeType.size() >= 5 && data.mimeType.size() <= 64
+        && data.durationSec is int && data.durationSec >= 1 && data.durationSec <= 60
+        && isValidId(data.reporterId) && data.reporterId == request.auth.uid
+        && data.visibility == 'public'
+        && data.createdAt == request.time;
+    }
+
+    function isValidVoiceConfirmationCreate(data, voiceId, userId) {
+      return data.keys().hasAll(['voiceId', 'userId', 'createdAt'])
+        && data.keys().hasOnly(['voiceId', 'userId', 'createdAt'])
+        && isValidId(data.voiceId) && data.voiceId == voiceId
+        && isValidId(data.userId) && data.userId == userId
+        && data.userId == request.auth.uid
+        && data.createdAt == request.time;
+    }
+
+    // Connection check endpoint (read-only ping)
+    match /test/connection {
+      allow get: if true;
+    }
+
+    match /traffic_reports/{reportId} {
+      // Single doc read for public reports or owner
+      allow get: if isValidId(reportId) && (
+        existing().visibility == 'public' ||
+        (isSignedIn() && existing().reporterId == request.auth.uid)
+      );
+
+      // Secure list query enforcing explicit resource visibility/status or ownership
+      allow list: if (
+        (existing().visibility == 'public' && existing().status == 'active') ||
+        (isSignedIn() && existing().reporterId == request.auth.uid)
+      );
+
+      allow create: if isVerifiedUser()
+        && isValidId(reportId)
+        && isValidTrafficReportCreate(incoming());
+
+      allow update: if isVerifiedUser()
+        && isValidId(reportId)
+        && existing().status == 'active'
+        && isValidTrafficReportUpdate(incoming())
+        && (
+          // Action 1: Reporter resolves their own report
+          (
+            existing().reporterId == request.auth.uid
+            && incoming().status == 'resolved'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+          ) ||
+          // Action 2: Reporter edits report details while active
+          (
+            existing().reporterId == request.auth.uid
+            && incoming().status == 'active'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['severity', 'title', 'description', 'updatedAt'])
+          ) ||
+          // Action 3: Community confirmation (+1) paired atomically with confirmation marker doc
+          (
+            incoming().confirmations == existing().confirmations + 1
+            && incoming().diff(existing()).affectedKeys().hasOnly(['confirmations', 'updatedAt'])
+            && !exists(/databases/$(database)/documents/traffic_reports/$(reportId)/confirmations/$(request.auth.uid))
+            && existsAfter(/databases/$(database)/documents/traffic_reports/$(reportId)/confirmations/$(request.auth.uid))
+          )
+        );
+
+      allow delete: if isVerifiedUser()
+        && isValidId(reportId)
+        && existing().reporterId == request.auth.uid;
+
+      match /confirmations/{userId} {
+        allow get: if isSignedIn()
+          && isValidId(reportId)
+          && isValidId(userId)
+          && userId == request.auth.uid;
+
+        allow create: if isVerifiedUser()
+          && isValidId(reportId)
+          && isValidId(userId)
+          && userId == request.auth.uid
+          && isValidConfirmationCreate(incoming(), reportId, userId)
+          && exists(/databases/$(database)/documents/traffic_reports/$(reportId))
+          && getAfter(/databases/$(database)/documents/traffic_reports/$(reportId)).data.confirmations
+             == get(/databases/$(database)/documents/traffic_reports/$(reportId)).data.confirmations + 1;
+      }
+    }
+
+    match /voice_reports/{voiceId} {
+      allow get: if isValidId(voiceId) && (
+        existing().visibility == 'public' ||
+        (isSignedIn() && existing().reporterId == request.auth.uid)
+      );
+
+      allow list: if (
+        (existing().visibility == 'public' && existing().status == 'active') ||
+        (isSignedIn() && existing().reporterId == request.auth.uid)
+      );
+
+      allow create: if isVerifiedUser()
+        && isValidId(voiceId)
+        && isValidVoiceReportCreate(incoming())
+        && existsAfter(/databases/$(database)/documents/voice_reports/$(voiceId)/audio/clip);
+
+      allow update: if isVerifiedUser()
+        && isValidId(voiceId)
+        && existing().status == 'active'
+        && isValidVoiceReportUpdate(incoming())
+        && (
+          (
+            existing().reporterId == request.auth.uid
+            && incoming().status == 'resolved'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+          ) ||
+          (
+            incoming().confirmations == existing().confirmations + 1
+            && incoming().diff(existing()).affectedKeys().hasOnly(['confirmations', 'updatedAt'])
+            && !exists(/databases/$(database)/documents/voice_reports/$(voiceId)/confirmations/$(request.auth.uid))
+            && existsAfter(/databases/$(database)/documents/voice_reports/$(voiceId)/confirmations/$(request.auth.uid))
+          )
+        );
+
+      allow delete: if isVerifiedUser()
+        && isValidId(voiceId)
+        && existing().reporterId == request.auth.uid;
+
+      match /audio/{clipId} {
+        allow get: if isValidId(voiceId)
+          && clipId == 'clip'
+          && (
+            existing().visibility == 'public' ||
+            (isSignedIn() && existing().reporterId == request.auth.uid)
+          );
+
+        allow create: if isVerifiedUser()
+          && isValidId(voiceId)
+          && clipId == 'clip'
+          && isValidVoiceAudioClipCreate(incoming(), voiceId)
+          && existsAfter(/databases/$(database)/documents/voice_reports/$(voiceId))
+          && getAfter(/databases/$(database)/documents/voice_reports/$(voiceId)).data.reporterId == request.auth.uid;
+
+        allow delete: if isVerifiedUser()
+          && isValidId(voiceId)
+          && clipId == 'clip'
+          && existing().reporterId == request.auth.uid;
+      }
+
+      match /confirmations/{userId} {
+        allow get: if isSignedIn()
+          && isValidId(voiceId)
+          && isValidId(userId)
+          && userId == request.auth.uid;
+
+        allow create: if isVerifiedUser()
+          && isValidId(voiceId)
+          && isValidId(userId)
+          && userId == request.auth.uid
+          && isValidVoiceConfirmationCreate(incoming(), voiceId, userId)
+          && exists(/databases/$(database)/documents/voice_reports/$(voiceId))
+          && getAfter(/databases/$(database)/documents/voice_reports/$(voiceId)).data.confirmations
+             == get(/databases/$(database)/documents/voice_reports/$(voiceId)).data.confirmations + 1;
+      }
+    }
+  }
+}

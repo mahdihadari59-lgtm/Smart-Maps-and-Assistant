@@ -36,6 +36,8 @@ interface SettingsViewProps {
 
 const PACKAGE_ID = 'ir.hormozgan.hdp';
 const KEY_ALIAS = 'smartmap';
+const ANDROID_REF_DB_ID =
+  'ai-studio-android-hermezga-4020854e-1976-4400-a9b8-db6946fe1482';
 const UPLOAD_SHA256 =
   'F4:5C:85:1E:84:37:AA:18:3C:C5:65:16:57:2D:AD:99:BB:D7:80:02:06:07:4D:C5:8F:50:9C:A3:0E:C9:6F:5A';
 const SIGNING_COMMANDS = `npm install -g @bubblewrap/cli
@@ -176,6 +178,9 @@ export function SettingsView({
               <p className="text-xs text-slate-600 mt-1">
                 شناسه بسته: <span className="font-mono font-semibold text-teal-800">{PACKAGE_ID}</span> · نسخه <span className="font-mono">1.0.0 (code 1)</span> · حداقل اندروید <span className="font-mono">SDK 23+</span>
               </p>
+            <div className="text-[11px] text-slate-600 mt-1 break-all">
+                دیتابیس مرجع اندروید (ثبت‌شده): <span className="font-mono font-semibold text-slate-800" dir="ltr">{ANDROID_REF_DB_ID}</span>
+              </div>
             </div>
           </div>
           <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800">
