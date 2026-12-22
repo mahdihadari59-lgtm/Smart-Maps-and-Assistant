@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   Settings,
   CheckCircle2,
@@ -21,6 +21,9 @@ import {
   Download,
   ExternalLink,
   FileCode2,
+  Mic,
+  Save,
+  Volume2,
 } from 'lucide-react';
 import type { User as FirebaseUser } from 'firebase/auth';
 
@@ -57,6 +60,258 @@ export function SettingsView({
   const [apiKeyStatus, setApiKeyStatus] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
   const [savingKey, setSavingKey] = useState(false);
   const [copiedCmd, setCopiedCmd] = useState(false);
+
+  // Voice Assistants Environment Configuration
+  const [voiceCfg, setVoiceCfg] = useState({
+    liveEnabled: true,
+    liveModel: 'gemini-3.8-live',
+    transcribeModel: 'gemini-3.5-transcribe',
+    defaultVoice: 'Zephyr',
+    systemLanguage: 'fa-IR',
+    timeoutMs: 12000,
+    maxAudioMb: 10,
+    wsPath: '/api/live-ws',
+    geminiConfigured: false,
+    allowedVoices: ['Puck', 'Charon', 'Kore', 'Fenrir', 'Zephyr'],
+    allowedLiveModels: ['gemini-3.8-live', 'gemini-3.5-live'],
+    allowedTranscribeModels: ['gemini-3.5-transcribe', 'gemini-3.1-flash-lite'],
+    allowedLanguages: ['fa-IR', 'en-US', 'ar-SA', 'de-DE', 'fr-FR'],
+  });
+  const [savingVoice, setSavingVoice] = useState(false);
+  const [voiceStatus, setVoiceStatus] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
+  const [copiedVoiceEnv, setCopiedVoiceEnv] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    fetch('/api/settings/voice')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (!active || !data) return;
+        setVoiceCfg((prev) => ({ ...prev, ...data }));
+      })
+      .catch(() => {
+        // Keep defaults when backend is unavailable
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const handleSaveVoiceConfig = async () => {
+    setSavingVoice(true);
+    setVoiceStatus(null);
+    try {
+      const res = await fetch('/api/settings/voice', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          liveEnabled: voiceCfg.liveEnabled,
+          liveModel: voiceCfg.liveModel,
+          transcribeModel: voiceCfg.transcribeModel,
+          defaultVoice: voiceCfg.defaultVoice,
+          systemLanguage: voiceCfg.systemLanguage,
+          timeoutMs: Number(voiceCfg.timeoutMs),
+          maxAudioMb: Number(voiceCfg.maxAudioMb),
+        }),
+      });
+      const data = await res.json();
+      if (res.ok && data?.config) {
+        setVoiceCfg((prev) => ({ ...prev, ...data.config }));
+        setVoiceStatus({
+          type: 'ok',
+          text: 'متغیرهای محیطی دستیارهای صوتی با موفقیت در بک‌اند اعمال شد.',
+        });
+      } else {
+        setVoiceStatus({
+          type: 'err',
+          text: data?.error || 'خطا در ذخیره تنظیمات دستیارهای صوتی.',
+        });
+      }
+    } catch {
+      setVoiceStatus({ type: 'err', text: 'خطای ارتباط با سرور برای ذخیره تنظیمات صوتی.' });
+    } finally {
+      setSavingVoice(false);
+    }
+  };
+
+  const voiceEnvSnippet = `VOICE_LIVE_ENABLED=${voiceCfg.liveEnabled}
+GEMINI_LIVE_MODEL=${voiceCfg.liveModel}
+GEMINI_TRANSCRIBE_MODEL=${voiceCfg.transcribeModel}
+VOICE_DEFAULT_NAME=${voiceCfg.defaultVoice}
+VOICE_SYSTEM_LANGUAGE=${voiceCfg.systemLanguage}
+VOICE_AUDIO_TIMEOUT_MS=${voiceCfg.timeoutMs}
+VOICE_MAX_AUDIO_MB=${voiceCfg.maxAudioMb}
+VOICE_LIVE_WS_PATH=${voiceCfg.wsPath}
+VITE_VOICE_DEFAULT_LANG=${voiceCfg.systemLanguage}
+VITE_VOICE_DEFAULT_PRESET=${voiceCfg.defaultVoice}
+VITE_VOICE_DEFAULT_RATE=1.0
+VITE_VOICE_LIVE_WS_PATH=${voiceCfg.wsPath}`;
+
+  const handleCopyVoiceEnv = async () => {
+    try {
+      await navigator.clipboard.writeText(voiceEnvSnippet);
+      setCopiedVoiceEnv(true);
+      setTimeout(() => setCopiedVoiceEnv(false), 2000);
+    } catch {
+      setCopiedVoiceEnv(false);
+    }
+  };
+
+  // ElevenLabs Neural TTS (API key lives strictly server-side in process.env)
+  const [elevenCfg, setElevenCfg] = useState({
+    configured: false,
+    voiceId: 'JBFqnCBsd6RMkjVDRZzb',
+    modelId: 'eleven_multilingual_v2',
+    stability: 0.5,
+    similarityBoost: 0.75,
+    timeoutMs: 15000,
+    allowedModels: ['eleven_multilingual_v2', 'eleven_flash_v2_5', 'eleven_turbo_v2_5'],
+  });
+  const [elevenVoices, setElevenVoices] = useState<
+    Array<{ voiceId: string; name: string; category: string }>
+  >([]);
+  const [loadingVoices, setLoadingVoices] = useState(false);
+  const [savingEleven, setSavingEleven] = useState(false);
+  const [testingEleven, setTestingEleven] = useState(false);
+  const [elevenStatus, setElevenStatus] = useState<{ type: 'ok' | 'err'; text: string } | null>(
+    null
+  );
+  const [copiedElevenEnv, setCopiedElevenEnv] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    fetch('/api/settings/elevenlabs')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (!active || !data) return;
+        setElevenCfg((prev) => ({ ...prev, ...data }));
+      })
+      .catch(() => {
+        // Ignore offline errors
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const handleLoadElevenVoices = async () => {
+    setLoadingVoices(true);
+    setElevenStatus(null);
+    try {
+      const res = await fetch('/api/elevenlabs/voices');
+      const data = await res.json();
+      if (res.ok && Array.isArray(data.voices)) {
+        setElevenVoices(data.voices);
+        setElevenStatus({
+          type: 'ok',
+          text: `${data.voices.length} صدا از حساب ElevenLabs بارگذاری شد.`,
+        });
+      } else {
+        setElevenStatus({
+          type: 'err',
+          text: data?.error || 'دریافت فهرست صداها ناموفق بود.',
+        });
+      }
+    } catch {
+      setElevenStatus({ type: 'err', text: 'خطای ارتباط با سرور برای دریافت صداها.' });
+    } finally {
+      setLoadingVoices(false);
+    }
+  };
+
+  const handleSaveElevenConfig = async () => {
+    setSavingEleven(true);
+    setElevenStatus(null);
+    try {
+      const res = await fetch('/api/settings/elevenlabs', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          voiceId: elevenCfg.voiceId.trim(),
+          modelId: elevenCfg.modelId,
+          stability: Number(elevenCfg.stability),
+          similarityBoost: Number(elevenCfg.similarityBoost),
+          timeoutMs: Number(elevenCfg.timeoutMs),
+        }),
+      });
+      const data = await res.json();
+      if (res.ok && data?.config) {
+        setElevenCfg((prev) => ({ ...prev, ...data.config }));
+        setElevenStatus({
+          type: 'ok',
+          text: 'تنظیمات ElevenLabs با موفقیت در سرور ذخیره شد.',
+        });
+      } else {
+        setElevenStatus({
+          type: 'err',
+          text: data?.error || 'ذخیره تنظیمات ElevenLabs ناموفق بود.',
+        });
+      }
+    } catch {
+      setElevenStatus({ type: 'err', text: 'خطای ارتباط با سرور.' });
+    } finally {
+      setSavingEleven(false);
+    }
+  };
+
+  const handleTestElevenTts = async () => {
+    setTestingEleven(true);
+    setElevenStatus(null);
+    try {
+      const res = await fetch('/api/tts/elevenlabs', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          text: 'به سامانه هوشمند هرمزگان خوش آمدید. ارتباط صوتی ElevenLabs با موفقیت برقرار است.',
+          voiceId: elevenCfg.voiceId.trim(),
+          modelId: elevenCfg.modelId,
+          stability: Number(elevenCfg.stability),
+          similarityBoost: Number(elevenCfg.similarityBoost),
+        }),
+      });
+      if (!res.ok) {
+        const errData = await res.json().catch(() => ({}));
+        setElevenStatus({
+          type: 'err',
+          text: errData?.error || 'پخش آزمایشی ElevenLabs ناموفق بود.',
+        });
+        return;
+      }
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const audio = new Audio(url);
+      audio.onended = () => URL.revokeObjectURL(url);
+      await audio.play();
+      setElevenStatus({
+        type: 'ok',
+        text: 'نمونه صوتی فارسی با موفقیت از طریق ElevenLabs پخش شد.',
+      });
+    } catch {
+      setElevenStatus({
+        type: 'err',
+        text: 'خطا در پخش آزمایشی صوتی ElevenLabs.',
+      });
+    } finally {
+      setTestingEleven(false);
+    }
+  };
+
+  const elevenEnvSnippet = `ELEVENLABS_API_KEY=replace_with_your_ElevenLabs_API_key
+ELEVENLABS_VOICE_ID=${elevenCfg.voiceId}
+ELEVENLABS_MODEL_ID=${elevenCfg.modelId}
+ELEVENLABS_STABILITY=${elevenCfg.stability}
+ELEVENLABS_SIMILARITY_BOOST=${elevenCfg.similarityBoost}
+ELEVENLABS_TIMEOUT_MS=${elevenCfg.timeoutMs}`;
+
+  const handleCopyElevenEnv = async () => {
+    try {
+      await navigator.clipboard.writeText(elevenEnvSnippet);
+      setCopiedElevenEnv(true);
+      setTimeout(() => setCopiedElevenEnv(false), 2000);
+    } catch {
+      setCopiedElevenEnv(false);
+    }
+  };
 
   const handleSaveApiKey = async () => {
     if (!apiKeyInput.trim()) {
@@ -420,6 +675,406 @@ export function SettingsView({
             </div>
           </div>
         </div>
+      </div>
+
+      {/* Voice Assistants Environment Variables Card */}
+      <div className="bg-white border border-indigo-200 rounded-2xl p-6 space-y-5 shadow-xs">
+        <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-100 pb-4">
+          <div>
+            <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
+              <Mic className="w-4 h-4 text-indigo-600" />
+              <span>تنظیمات متغیرهای محیطی دستیارهای صوتی (Voice Env Settings)</span>
+            </h3>
+            <p className="text-xs text-slate-500 mt-1">
+              مدل صوتی زنده، تبدیل صدا به متن (STT)، صدای پیش‌فرض، زبان و محدودیت‌های فایل صوتی بدون نمایش کلیدهای محرمانه
+            </p>
+          </div>
+          <span
+            className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-bold ${
+              voiceCfg.geminiConfigured
+                ? 'bg-emerald-100 text-emerald-800'
+                : 'bg-amber-100 text-amber-900'
+            }`}
+          >
+            <CheckCircle2 className="w-3.5 h-3.5" />
+            {voiceCfg.geminiConfigured ? 'کلید Gemini فعال است' : 'کلید Gemini نیاز به تنظیم دارد'}
+          </span>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+          <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-1.5">
+            <label className="block text-[11px] font-bold text-slate-700">
+              وضعیت دستیار صوتی زنده (<span className="font-mono">VOICE_LIVE_ENABLED</span>)
+            </label>
+            <label className="inline-flex items-center gap-2 text-xs font-semibold text-slate-800 pt-1 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={voiceCfg.liveEnabled}
+                onChange={(e) => setVoiceCfg((prev) => ({ ...prev, liveEnabled: e.target.checked }))}
+                className="w-4 h-4 accent-indigo-600 rounded"
+              />
+              {voiceCfg.liveEnabled ? 'فعال (متصل به WebSocket)' : 'غیرفعال'}
+            </label>
+          </div>
+
+          <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-1.5">
+            <label htmlFor="voiceLiveModel" className="block text-[11px] font-bold text-slate-700">
+              مدل صوتی زنده (<span className="font-mono">GEMINI_LIVE_MODEL</span>)
+            </label>
+            <select
+              id="voiceLiveModel"
+              value={voiceCfg.liveModel}
+              onChange={(e) => setVoiceCfg((prev) => ({ ...prev, liveModel: e.target.value }))}
+              className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs font-mono text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+            >
+              {voiceCfg.allowedLiveModels.map((m) => (
+                <option key={m} value={m}>
+                  {m}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-1.5">
+            <label htmlFor="voiceTranscribeModel" className="block text-[11px] font-bold text-slate-700">
+              مدل تبدیل صدا به متن (<span className="font-mono">GEMINI_TRANSCRIBE_MODEL</span>)
+            </label>
+            <select
+              id="voiceTranscribeModel"
+              value={voiceCfg.transcribeModel}
+              onChange={(e) => setVoiceCfg((prev) => ({ ...prev, transcribeModel: e.target.value }))}
+              className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs font-mono text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+            >
+              {voiceCfg.allowedTranscribeModels.map((m) => (
+                <option key={m} value={m}>
+                  {m}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-1.5">
+            <label htmlFor="voiceDefaultName" className="block text-[11px] font-bold text-slate-700">
+              صدای پیش‌فرض (<span className="font-mono">VOICE_DEFAULT_NAME</span>)
+            </label>
+            <select
+              id="voiceDefaultName"
+              value={voiceCfg.defaultVoice}
+              onChange={(e) => setVoiceCfg((prev) => ({ ...prev, defaultVoice: e.target.value }))}
+              className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs font-mono text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+            >
+              {voiceCfg.allowedVoices.map((v) => (
+                <option key={v} value={v}>
+                  {v}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-1.5">
+            <label htmlFor="voiceSystemLang" className="block text-[11px] font-bold text-slate-700">
+              زبان پیش‌فرض (<span className="font-mono">VOICE_SYSTEM_LANGUAGE</span>)
+            </label>
+            <select
+              id="voiceSystemLang"
+              value={voiceCfg.systemLanguage}
+              onChange={(e) => setVoiceCfg((prev) => ({ ...prev, systemLanguage: e.target.value }))}
+              className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs font-mono text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+            >
+              {voiceCfg.allowedLanguages.map((l) => (
+                <option key={l} value={l}>
+                  {l}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-1.5">
+            <label htmlFor="voiceTimeoutMs" className="block text-[11px] font-bold text-slate-700">
+              مهلت پاسخ صوتی میلی‌ثانیه (<span className="font-mono">VOICE_AUDIO_TIMEOUT_MS</span>)
+            </label>
+            <input
+              id="voiceTimeoutMs"
+              type="number"
+              min={3000}
+              max={60000}
+              step={1000}
+              value={voiceCfg.timeoutMs}
+              onChange={(e) =>
+                setVoiceCfg((prev) => ({ ...prev, timeoutMs: Number(e.target.value) || 12000 }))
+              }
+              className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs font-mono text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+            />
+          </div>
+
+          <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-1.5">
+            <label htmlFor="voiceMaxAudioMb" className="block text-[11px] font-bold text-slate-700">
+              سقف حجم فایل صوتی مگابایت (<span className="font-mono">VOICE_MAX_AUDIO_MB</span>)
+            </label>
+            <input
+              id="voiceMaxAudioMb"
+              type="number"
+              min={1}
+              max={25}
+              value={voiceCfg.maxAudioMb}
+              onChange={(e) =>
+                setVoiceCfg((prev) => ({ ...prev, maxAudioMb: Number(e.target.value) || 10 }))
+              }
+              className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs font-mono text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+            />
+          </div>
+
+          <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-1.5 md:col-span-2">
+            <div className="text-[11px] font-bold text-slate-700">
+              مسیر WebSocket دستیار زنده (<span className="font-mono">VOICE_LIVE_WS_PATH</span>)
+            </div>
+            <div
+              dir="ltr"
+              className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-mono text-slate-800"
+            >
+              {voiceCfg.wsPath}
+            </div>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2.5">
+          <button
+            type="button"
+            disabled={savingVoice}
+            onClick={handleSaveVoiceConfig}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-bold text-white transition hover:bg-indigo-700 disabled:opacity-50 cursor-pointer"
+          >
+            <Save className="w-3.5 h-3.5" />
+            {savingVoice ? 'در حال ذخیره...' : 'ذخیره و اعمال تنظیمات صوتی'}
+          </button>
+
+          <button
+            type="button"
+            onClick={handleCopyVoiceEnv}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-100 px-4 py-2 text-xs font-semibold text-slate-800 transition hover:bg-slate-200 cursor-pointer"
+          >
+            {copiedVoiceEnv ? (
+              <Check className="w-3.5 h-3.5 text-emerald-600" />
+            ) : (
+              <Copy className="w-3.5 h-3.5" />
+            )}
+            {copiedVoiceEnv ? 'متغیرها کپی شدند' : 'کپی بلوک .env صوتی'}
+          </button>
+        </div>
+
+        {voiceStatus && (
+          <div
+            role="status"
+            className={`text-xs px-3 py-2 rounded-lg border ${
+              voiceStatus.type === 'ok'
+                ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                : 'bg-rose-50 text-rose-800 border-rose-200'
+            }`}
+          >
+            {voiceStatus.text}
+          </div>
+        )}
+
+        <pre
+          dir="ltr"
+          className="text-[11px] font-mono text-indigo-100 bg-slate-950 p-3.5 rounded-xl overflow-x-auto leading-relaxed border border-slate-800"
+        >
+          {voiceEnvSnippet}
+        </pre>
+      </div>
+
+      {/* ElevenLabs Neural Multilingual TTS Card */}
+      <div className="bg-white border border-purple-200 rounded-2xl p-6 space-y-5 shadow-xs">
+        <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-100 pb-4">
+          <div>
+            <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
+              <Volume2 className="w-4 h-4 text-purple-600" />
+              <span>تنظیمات موتور صوتی عصبی ElevenLabs (Server-Side TTS)</span>
+            </h3>
+            <p className="text-xs text-slate-500 mt-1">
+              پخش صدای طبیعی فارسی و چندزبانه برای تور لیدر مجازی از طریق پراکسی امن بک‌اند. کلید <span className="font-mono">ELEVENLABS_API_KEY</span> فقط در متغیر محیطی سرور (Secrets / .env) تنظیم می‌شود.
+            </p>
+          </div>
+          <span
+            className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-bold ${
+              elevenCfg.configured
+                ? 'bg-emerald-100 text-emerald-800'
+                : 'bg-amber-100 text-amber-900'
+            }`}
+          >
+            <CheckCircle2 className="w-3.5 h-3.5" />
+            {elevenCfg.configured ? 'متصل به سرور ElevenLabs' : 'کلید در Secrets تنظیم نشده'}
+          </span>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+          <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-1.5">
+            <label htmlFor="elevenModelId" className="block text-[11px] font-bold text-slate-700">
+              مدل چندزبانه (<span className="font-mono">ELEVENLABS_MODEL_ID</span>)
+            </label>
+            <select
+              id="elevenModelId"
+              value={elevenCfg.modelId}
+              onChange={(e) => setElevenCfg((prev) => ({ ...prev, modelId: e.target.value }))}
+              className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs font-mono text-slate-900 focus:outline-none focus:ring-2 focus:ring-purple-500"
+            >
+              {elevenCfg.allowedModels.map((m) => (
+                <option key={m} value={m}>
+                  {m}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-1.5 md:col-span-2">
+            <label htmlFor="elevenVoiceId" className="block text-[11px] font-bold text-slate-700">
+              شناسه صدای پیش‌فرض (<span className="font-mono">ELEVENLABS_VOICE_ID</span>)
+            </label>
+            <div className="flex flex-wrap gap-2">
+              {elevenVoices.length > 0 ? (
+                <select
+                  value={elevenCfg.voiceId}
+                  onChange={(e) => setElevenCfg((prev) => ({ ...prev, voiceId: e.target.value }))}
+                  className="flex-1 min-w-[200px] rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-purple-500"
+                >
+                  {elevenVoices.map((v) => (
+                    <option key={v.voiceId} value={v.voiceId}>
+                      {v.name} ({v.voiceId})
+                    </option>
+                  ))}
+                </select>
+              ) : (
+                <input
+                  id="elevenVoiceId"
+                  type="text"
+                  dir="ltr"
+                  value={elevenCfg.voiceId}
+                  onChange={(e) => setElevenCfg((prev) => ({ ...prev, voiceId: e.target.value }))}
+                  className="flex-1 min-w-[200px] rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs font-mono text-slate-900 focus:outline-none focus:ring-2 focus:ring-purple-500"
+                />
+              )}
+              <button
+                type="button"
+                disabled={loadingVoices || !elevenCfg.configured}
+                onClick={handleLoadElevenVoices}
+                className="rounded-lg border border-purple-200 bg-purple-50 px-3 py-2 text-xs font-semibold text-purple-900 transition hover:bg-purple-100 disabled:opacity-50 cursor-pointer"
+              >
+                {loadingVoices ? 'در حال دریافت...' : 'دریافت فهرست صداها'}
+              </button>
+            </div>
+          </div>
+
+          <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-1.5">
+            <label htmlFor="elevenStability" className="block text-[11px] font-bold text-slate-700">
+              پایداری صدا (<span className="font-mono">STABILITY</span>):{' '}
+              <span className="font-mono">{elevenCfg.stability}</span>
+            </label>
+            <input
+              id="elevenStability"
+              type="range"
+              min={0}
+              max={1}
+              step={0.05}
+              value={elevenCfg.stability}
+              onChange={(e) =>
+                setElevenCfg((prev) => ({ ...prev, stability: Number(e.target.value) }))
+              }
+              className="w-full accent-purple-600"
+            />
+          </div>
+
+          <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-1.5">
+            <label htmlFor="elevenSimilarity" className="block text-[11px] font-bold text-slate-700">
+              شباهت به صدا (<span className="font-mono">SIMILARITY</span>):{' '}
+              <span className="font-mono">{elevenCfg.similarityBoost}</span>
+            </label>
+            <input
+              id="elevenSimilarity"
+              type="range"
+              min={0}
+              max={1}
+              step={0.05}
+              value={elevenCfg.similarityBoost}
+              onChange={(e) =>
+                setElevenCfg((prev) => ({ ...prev, similarityBoost: Number(e.target.value) }))
+              }
+              className="w-full accent-purple-600"
+            />
+          </div>
+
+          <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-1.5">
+            <label htmlFor="elevenTimeout" className="block text-[11px] font-bold text-slate-700">
+              مهلت پاسخ میلی‌ثانیه (<span className="font-mono">TIMEOUT_MS</span>)
+            </label>
+            <input
+              id="elevenTimeout"
+              type="number"
+              min={3000}
+              max={45000}
+              step={1000}
+              value={elevenCfg.timeoutMs}
+              onChange={(e) =>
+                setElevenCfg((prev) => ({ ...prev, timeoutMs: Number(e.target.value) || 15000 }))
+              }
+              className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs font-mono text-slate-900 focus:outline-none focus:ring-2 focus:ring-purple-500"
+            />
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2.5">
+          <button
+            type="button"
+            disabled={savingEleven}
+            onClick={handleSaveElevenConfig}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-purple-700 px-4 py-2 text-xs font-bold text-white transition hover:bg-purple-800 disabled:opacity-50 cursor-pointer"
+          >
+            <Save className="w-3.5 h-3.5" />
+            {savingEleven ? 'در حال ذخیره...' : 'ذخیره تنظیمات ElevenLabs'}
+          </button>
+
+          <button
+            type="button"
+            disabled={testingEleven || !elevenCfg.configured}
+            onClick={handleTestElevenTts}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-purple-200 bg-purple-50 px-4 py-2 text-xs font-bold text-purple-900 transition hover:bg-purple-100 disabled:opacity-50 cursor-pointer"
+          >
+            <Volume2 className="w-3.5 h-3.5" />
+            {testingEleven ? 'در حال تولید صدا...' : 'تست پخش صوتی فارسی'}
+          </button>
+
+          <button
+            type="button"
+            onClick={handleCopyElevenEnv}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-100 px-4 py-2 text-xs font-semibold text-slate-800 transition hover:bg-slate-200 cursor-pointer"
+          >
+            {copiedElevenEnv ? (
+              <Check className="w-3.5 h-3.5 text-emerald-600" />
+            ) : (
+              <Copy className="w-3.5 h-3.5" />
+            )}
+            {copiedElevenEnv ? 'کپی شد' : 'کپی بلوک .env ElevenLabs'}
+          </button>
+        </div>
+
+        {elevenStatus && (
+          <div
+            role="status"
+            className={`text-xs px-3 py-2 rounded-lg border ${
+              elevenStatus.type === 'ok'
+                ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                : 'bg-rose-50 text-rose-800 border-rose-200'
+            }`}
+          >
+            {elevenStatus.text}
+          </div>
+        )}
+
+        <pre
+          dir="ltr"
+          className="text-[11px] font-mono text-purple-100 bg-slate-950 p-3.5 rounded-xl overflow-x-auto leading-relaxed border border-slate-800"
+        >
+          {elevenEnvSnippet}
+        </pre>
       </div>
 
       {/* System Settings Cards */}

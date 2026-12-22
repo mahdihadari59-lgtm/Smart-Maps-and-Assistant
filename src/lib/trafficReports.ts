@@ -95,6 +95,11 @@ export function subscribeActiveTrafficReports(
       onData(items);
     },
     (error) => {
+      const code = (error as { code?: string } | null)?.code;
+      if (code === 'unavailable') {
+        onError('ارتباط لحظه‌ای با دیتابیس موقتاً قطع است؛ سامانه در حالت آفلاین منتظر اتصال مجدد است.');
+        return;
+      }
       try {
         handleFirestoreError(error, OperationType.LIST, REPORTS_COLLECTION);
       } catch (wrapped) {

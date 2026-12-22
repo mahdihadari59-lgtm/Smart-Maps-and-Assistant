@@ -93,8 +93,25 @@ export function VoiceStudioView({
   onChatDraftChange,
   onSendTranscriptToRouting,
 }: VoiceStudioViewProps) {
-  // Live Voice API State (gemini-3.8-live)
-  const [voice, setVoice] = useState<LiveVoiceOption>('Zephyr');
+  const envPreset = (import.meta.env.VITE_VOICE_DEFAULT_PRESET as string | undefined)?.trim();
+  const initialVoice: LiveVoiceOption =
+    envPreset === 'Zephyr' ||
+    envPreset === 'Kore' ||
+    envPreset === 'Puck' ||
+    envPreset === 'Charon' ||
+    envPreset === 'Fenrir'
+      ? envPreset
+      : 'Zephyr';
+  const envRate = Number(import.meta.env.VITE_VOICE_DEFAULT_RATE);
+  const initialRate = Number.isFinite(envRate) ? Math.max(0.8, Math.min(1.4, envRate)) : 1.0;
+  const envWsPathRaw = (import.meta.env.VITE_VOICE_LIVE_WS_PATH as string | undefined)?.trim();
+  const initialWsPath =
+    envWsPathRaw && envWsPathRaw.startsWith('/api/') ? envWsPathRaw : '/api/live-ws';
+
+  // Live Voice API State (configured via backend env)
+  const [voice, setVoice] = useState<LiveVoiceOption>(initialVoice);
+  const [liveWsPath, setLiveWsPath] = useState<string>(initialWsPath);
+  const [liveEnabled, setLiveEnabled] = useState<boolean>(true);
   const [liveStatus, setLiveStatus] = useState<'disconnected' | 'connecting' | 'connected'>(
     'disconnected'
   );
@@ -109,11 +126,41 @@ export function VoiceStudioView({
   const [radioActive, setRadioActive] = useState<boolean>(false);
   const [seaWavesEffect, setSeaWavesEffect] = useState<boolean>(true);
   const [speedWarningBeep, setSpeedWarningBeep] = useState<boolean>(true);
-  const [speechRate, setSpeechRate] = useState<number>(1.0); // 0.8 - 1.4
+  const [speechRate, setSpeechRate] = useState<number>(initialRate); // 0.8 - 1.4
   const [speechPitch, setSpeechPitch] = useState<number>(1.0); // 0.5 - 2.0
   const [availableVoices, setAvailableVoices] = useState<SpeechSynthesisVoice[]>([]);
   const [selectedVoiceUri, setSelectedVoiceUri] = useState<string>('');
   const [speechDebugLog, setSpeechDebugLog] = useState<string>('آماده برای تست سلامت Web Speech API و بلندگو.');
+
+  useEffect(() => {
+    let active = true;
+    fetch('/api/settings/voice')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((cfg: { defaultVoice?: string; wsPath?: string; liveEnabled?: boolean } | null) => {
+        if (!active || !cfg) return;
+        if (
+          cfg.defaultVoice === 'Zephyr' ||
+          cfg.defaultVoice === 'Kore' ||
+          cfg.defaultVoice === 'Puck' ||
+          cfg.defaultVoice === 'Charon' ||
+          cfg.defaultVoice === 'Fenrir'
+        ) {
+          setVoice(cfg.defaultVoice);
+        }
+        if (typeof cfg.wsPath === 'string' && cfg.wsPath.startsWith('/api/')) {
+          setLiveWsPath(cfg.wsPath);
+        }
+        if (typeof cfg.liveEnabled === 'boolean') {
+          setLiveEnabled(cfg.liveEnabled);
+        }
+      })
+      .catch(() => {
+        // Retain env/default fallbacks if offline
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   useEffect(() => {
     if ('speechSynthesis' in window) {
@@ -347,12 +394,18 @@ export function VoiceStudioView({
 
       streamRef.current = micStream;
 
+      if (!liveEnabled) {
+        setLiveError('دستیار صوتی زنده در متغیرهای محیطی غیرفعال شده است (VOICE_LIVE_ENABLED=false).');
+        setLiveStatus('disconnected');
+        return;
+      }
+
       const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
       const contextSummary = records
         .slice(0, 10)
         .map((r) => `${r.name} (${r.city}, ${r.tableName})`)
         .join('; ');
-      const wsUrl = `${protocol}//${window.location.host}/api/live-ws?voice=${encodeURIComponent(voice)}&context=${encodeURIComponent(contextSummary)}`;
+      const wsUrl = `${protocol}//${window.location.host}${liveWsPath}?voice=${encodeURIComponent(voice)}&context=${encodeURIComponent(contextSummary)}`;
       const ws = new WebSocket(wsUrl);
       wsRef.current = ws;
 

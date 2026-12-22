@@ -23,3 +23,179 @@
 .tabular-nums {
   font-variant-numeric: tabular-nums;
 }
+
+@layer utilities {
+  @keyframes hdp-sonar-ring {
+    0% {
+      transform: scale(0.95);
+      opacity: 0.62;
+    }
+    70% {
+      opacity: 0.16;
+    }
+    100% {
+      transform: scale(2.05);
+      opacity: 0;
+    }
+  }
+
+  @keyframes hdp-ambient-breathe {
+    0%,
+    100% {
+      transform: scale(0.97);
+      opacity: 0.42;
+    }
+    50% {
+      transform: scale(1.06);
+      opacity: 0.78;
+    }
+  }
+
+  @keyframes hdp-crisis-glow {
+    0%,
+    100% {
+      transform: scale(0.96);
+      opacity: 0.36;
+    }
+    50% {
+      transform: scale(1.07);
+      opacity: 0.72;
+    }
+  }
+
+  @keyframes hdp-sheen-slide {
+    0% {
+      transform: translateX(130%) skewX(-22deg);
+    }
+    100% {
+      transform: translateX(-230%) skewX(-22deg);
+    }
+  }
+
+  .animate-sonar-ring {
+    animation: hdp-sonar-ring 2.4s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+    will-change: transform, opacity;
+  }
+
+  .animate-sonar-ring-delayed {
+    animation: hdp-sonar-ring 2.4s cubic-bezier(0.16, 1, 0.3, 1) 0.9s infinite;
+    will-change: transform, opacity;
+  }
+
+  .animate-sonar-ring-urgent {
+    animation: hdp-sonar-ring 1.65s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+    will-change: transform, opacity;
+  }
+
+  .animate-ambient-breathe {
+    animation: hdp-ambient-breathe 3.2s ease-in-out infinite;
+    will-change: transform, opacity;
+  }
+
+  .animate-crisis-glow {
+    animation: hdp-crisis-glow 2.8s ease-in-out infinite;
+    will-change: transform, opacity;
+  }
+
+  .group:hover .group-hover-sheen {
+    animation: hdp-sheen-slide 0.85s cubic-bezier(0.22, 1, 0.36, 1) 1;
+  }
+
+  @keyframes hdp-ken-burns-a {
+    0% {
+      transform: scale(1) translate3d(0, 0, 0);
+    }
+    50% {
+      transform: scale(1.09) translate3d(-1.8%, -1.1%, 0);
+    }
+    100% {
+      transform: scale(1) translate3d(0, 0, 0);
+    }
+  }
+
+  @keyframes hdp-ken-burns-b {
+    0% {
+      transform: scale(1.02) translate3d(-1.2%, 0.9%, 0);
+    }
+    50% {
+      transform: scale(1.1) translate3d(1.6%, -1%, 0);
+    }
+    100% {
+      transform: scale(1.02) translate3d(-1.2%, 0.9%, 0);
+    }
+  }
+
+  @keyframes hdp-ken-burns-c {
+    0% {
+      transform: scale(1.03) translate3d(0, -1.2%, 0);
+    }
+    50% {
+      transform: scale(1.1) translate3d(-1.5%, 1.1%, 0);
+    }
+    100% {
+      transform: scale(1.03) translate3d(0, -1.2%, 0);
+    }
+  }
+
+  @keyframes hdp-progress-fill-rtl {
+    from {
+      transform: scaleX(0);
+    }
+    to {
+      transform: scaleX(1);
+    }
+  }
+
+  @keyframes hdp-soft-float {
+    0%,
+    100% {
+      transform: translate3d(0, 0, 0);
+    }
+    50% {
+      transform: translate3d(0, -3px, 0);
+    }
+  }
+
+  .animate-ken-burns-a {
+    animation: hdp-ken-burns-a 20s cubic-bezier(0.37, 0, 0.63, 1) infinite;
+    will-change: transform;
+  }
+
+  .animate-ken-burns-b {
+    animation: hdp-ken-burns-b 23s cubic-bezier(0.37, 0, 0.63, 1) infinite;
+    will-change: transform;
+  }
+
+  .animate-ken-burns-c {
+    animation: hdp-ken-burns-c 21s cubic-bezier(0.37, 0, 0.63, 1) infinite;
+    will-change: transform;
+  }
+
+  .animate-hero-progress {
+    transform-origin: right center;
+    animation: hdp-progress-fill-rtl 5.2s linear 1 forwards;
+    will-change: transform;
+  }
+
+  .animate-soft-float {
+    animation: hdp-soft-float 4.8s ease-in-out infinite;
+    will-change: transform;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .animate-sonar-ring,
+    .animate-sonar-ring-delayed,
+    .animate-sonar-ring-urgent,
+    .animate-ambient-breathe,
+    .animate-crisis-glow,
+    .animate-ken-burns-a,
+    .animate-ken-burns-b,
+    .animate-ken-burns-c,
+    .animate-hero-progress,
+    .animate-soft-float,
+    .group:hover .group-hover-sheen {
+      animation: none !important;
+    }
+  }
+}
+

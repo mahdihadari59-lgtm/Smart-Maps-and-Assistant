@@ -603,26 +603,65 @@ export function FloatingVoiceRecorder({
   return (
     <>
       {/* Global Floating Voice Report Button (bottom-right, clear of PopupModalManager dock at bottom-left) */}
-      <button
-        type="button"
-        data-testid="floating-voice-report-btn"
-        aria-label="ضبط گزارش صوتی و بحران‌های جاده‌ای"
-        onClick={() => setOpen(true)}
+      <div
+        className="fixed bottom-24 right-4 sm:bottom-6 sm:right-6 z-40 group"
         dir="rtl"
-        className="fixed bottom-24 right-4 sm:bottom-6 sm:right-6 z-40 group inline-flex items-center gap-2.5 pl-4 pr-3 py-3 rounded-full bg-gradient-to-l from-fuchsia-700 via-purple-700 to-rose-700 hover:from-fuchsia-600 hover:to-rose-600 text-white shadow-2xl ring-2 ring-white/80 transition-transform hover:scale-105 cursor-pointer"
       >
-        <span className="relative flex items-center justify-center w-9 h-9 rounded-full bg-white/15">
-          <span className="absolute inset-0 rounded-full bg-rose-400/50 animate-ping" />
-          <Mic className="w-5 h-5 relative z-10" />
-        </span>
-        <span className="flex flex-col items-start text-right leading-tight">
-          <span className="text-xs font-extrabold whitespace-nowrap">گزارش صوتی / ضبط</span>
-          <span className="text-[10px] text-fuchsia-100 font-mono">
-            {voiceReports.length} صوت فعال
-            {crisisVoiceCount > 0 ? ` · ${crisisVoiceCount} بحران` : ''}
+        {/* Ambient Breathing Aura */}
+        <span
+          aria-hidden="true"
+          className={`pointer-events-none absolute -inset-1.5 rounded-full blur-xl transition-all duration-500 ease-out group-hover:-inset-2.5 group-hover:opacity-95 group-hover:blur-2xl ${
+            crisisVoiceCount > 0
+              ? 'bg-gradient-to-l from-rose-500/80 via-fuchsia-500/70 to-amber-500/60 animate-ambient-breathe'
+              : 'bg-gradient-to-l from-fuchsia-500/65 via-purple-500/60 to-rose-500/55 animate-ambient-breathe'
+          }`}
+        />
+
+        <button
+          type="button"
+          data-testid="floating-voice-report-btn"
+          aria-label="ضبط گزارش صوتی و بحران‌های جاده‌ای"
+          onClick={() => setOpen(true)}
+          className="relative overflow-hidden inline-flex items-center gap-3 pl-4.5 pr-3 py-3 rounded-full bg-gradient-to-l from-fuchsia-700 via-purple-700 to-rose-700 hover:from-fuchsia-600 hover:via-purple-600 hover:to-rose-600 text-white shadow-[0_14px_34px_-8px_rgba(162,28,175,0.6)] hover:shadow-[0_20px_42px_-8px_rgba(225,29,72,0.68)] ring-2 ring-white/85 hover:ring-white transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] hover:-translate-y-1 hover:scale-[1.04] active:translate-y-0 active:scale-[0.97] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-fuchsia-400/70 cursor-pointer"
+        >
+          {/* Specular Sheen Sweep on Hover */}
+          <span
+            aria-hidden="true"
+            className="group-hover-sheen pointer-events-none absolute inset-y-0 -right-1/2 w-1/2 bg-gradient-to-l from-transparent via-white/30 to-transparent"
+          />
+
+          {/* Layered Sonar Pulse Emblem */}
+          <span className="relative flex items-center justify-center w-9 h-9 rounded-full bg-white/18 backdrop-blur-xs ring-1 ring-white/35 transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-110 group-hover:bg-white/25">
+            <span
+              aria-hidden="true"
+              className={`pointer-events-none absolute inset-0 rounded-full border border-rose-200/80 ${
+                crisisVoiceCount > 0 ? 'animate-sonar-ring-urgent' : 'animate-sonar-ring'
+              }`}
+            />
+            <span
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0 rounded-full bg-fuchsia-300/35 animate-sonar-ring-delayed"
+            />
+            <Mic className="w-5 h-5 relative z-10 transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-105 group-hover:-rotate-6 drop-shadow-xs" />
           </span>
-        </span>
-      </button>
+
+          <span className="relative z-10 flex flex-col items-start text-right leading-tight">
+            <span className="text-xs font-extrabold whitespace-nowrap tracking-tight flex items-center gap-1.5">
+              <span>گزارش صوتی / ضبط</span>
+              <span
+                aria-hidden="true"
+                className={`w-1.5 h-1.5 rounded-full transition-transform duration-300 group-hover:scale-125 ${
+                  crisisVoiceCount > 0 ? 'bg-amber-300 animate-pulse' : 'bg-emerald-300'
+                }`}
+              />
+            </span>
+            <span className="text-[10px] text-fuchsia-100/95 font-mono transition-colors duration-300 group-hover:text-white">
+              {voiceReports.length} صوت فعال
+              {crisisVoiceCount > 0 ? ` · ${crisisVoiceCount} بحران` : ''}
+            </span>
+          </span>
+        </button>
+      </div>
 
       {/* Voice Recorder & Live Voice Reports Modal */}
       {open && (

@@ -15,6 +15,12 @@ import type {
   GroundedReverseGeocodeResult,
   GroundingSource,
 } from '../types/geo.ts';
+import {
+  BANDARI_LEXICON_STATS,
+  formatBandariRagPromptBlock,
+  retrieveBandariContext,
+  type BandariLexiconEntry,
+} from '../data/bandariLexicon.ts';
 
 export function formatGeminiApiError(error: unknown): { status: number; message: string } {
   const raw = error instanceof Error ? error.message : String(error ?? '');
@@ -286,15 +292,23 @@ export async function sendMultiTurnChat(params: {
   dbContext: string;
 }): Promise<string> {
   const ai = getGeminiClient(12000);
+  const dialectMatches = retrieveBandariContext(params.message, 10);
+  const dialectBlock = formatBandariRagPromptBlock(dialectMatches);
 
   const systemInstruction = [
-    'You are the Hormozgan Geo Assistant (HDP RAG & Intelligent Routing Co-Pilot).',
-    'Help users explore, filter, enrich, and plan multi-stop routes across Hormozgan Province POIs, traditional markets, and schools.',
+    'You are the Hormozgan Geo Assistant & Bandar Abbas Dialect Specialist (HDP RAG & Intelligent Routing Co-Pilot).',
+    'Help users explore, filter, enrich, and plan multi-stop routes across Hormozgan Province POIs, traditional markets, and schools, and answer questions about authentic Bandari dialect vocabulary.',
     'Ground all place recommendations and route distances in the active database context below. Respond clearly in Persian or English matching the user.',
+    `Verified Bandari lexicon loaded: ${BANDARI_LEXICON_STATS.uniqueEntriesCount} unique entries (${BANDARI_LEXICON_STATS.categoriesCount} categories, dialects: بندر / پارسیان / قشم) extracted from ${BANDARI_LEXICON_STATS.sourceFile} (strictly a vocabulary dictionary; never fabricate proverbs, poems, singers, or writers not present in the source).`,
+    dialectBlock
+      ? `\nRelevant Verified Bandari Lexicon Entries:\n${dialectBlock}`
+      : '',
     '',
     'Active Database & Route Context:',
     params.dbContext,
-  ].join('\n');
+  ]
+    .filter((line) => line !== undefined)
+    .join('\n');
 
   const formattedHistory = params.history.map((turn) => ({
     role: turn.role,
@@ -318,15 +332,149 @@ export async function sendMultiTurnChat(params: {
   return (response.text ?? '').trim();
 }
 
+export type DialectTranslationDirection = 'bandari_to_fa' | 'fa_to_bandari';
+
+export interface DialectTranslationResult {
+  translation: string;
+  matchedEntries: BandariLexiconEntry[];
+  mode: 'gemini';
+  modelUsed: string;
+}
+
+export async function translateBandariDialect(params: {
+  text: string;
+  direction: DialectTranslationDirection;
+}): Promise<DialectTranslationResult> {
+  const matchedEntries = retrieveBandariContext(params.text, 12);
+  const lexiconBlock = formatBandariRagPromptBlock(matchedEntries);
+  const ai = getGeminiClient(12000);
+
+  const directionDesc =
+    params.direction === 'fa_to_bandari'
+      ? 'از فارسی معیار به گویش اصیل بندرعباس (بندری)'
+      : 'از گویش اصیل بندرعباس / هرمزگان (بندری، پارسیان یا قشم) به فارسی معیار';
+
+  const systemInstruction = [
+    'تو مترجم و متخصص زبان و گویش بندرعباس و استان هرمزگان در سامانه HDP هستی.',
+    `وظیفه: متن کاربر را ${directionDesc} ترجمه یا معنا کن.`,
+    'منبع مستند فعلی: واژه‌نامه بومی «سیرگپ.pdf» شامل ۴۱۱ واژه یکتای اصیل در ۲۹ دسته (بدون ضرب‌المثل، شعر، خواننده یا نویسنده).',
+    'اگر واژه‌هایی از واژه‌نامه در زیر آمده‌اند، دقیقاً بر اساس آن‌ها ترجمه کن و تلفظ لاتین آن‌ها را نیز در صورت نیاز ذکر کن. هیچ واژه، ضرب‌المثل یا شعری را جعل نکن.',
+    'پاسخ را کوتاه، دقیق، خوانا و به زبان فارسی بنویس.',
+    lexiconBlock ? `\nمدخل‌های مرتبط از واژه‌نامه مستند سیرگپ:\n${lexiconBlock}` : '',
+  ]
+    .filter(Boolean)
+    .join('\n');
+
+  const interaction = await Promise.race([
+    ai.interactions.create({
+      model: 'gemini-helium',
+      input: params.text,
+      system_instruction: systemInstruction,
+      store: false,
+    }),
+    new Promise<never>((_, reject) =>
+      setTimeout(() => reject(new Error('Dialect translation request timed out')), 12200)
+    ),
+  ]);
+
+  return {
+    translation: (interaction.output_text ?? '').trim(),
+    matchedEntries,
+    mode: 'gemini',
+    modelUsed: 'gemini-helium',
+  };
+}
+
+export const VALID_VOICE_NAMES = ['Puck', 'Charon', 'Kore', 'Fenrir', 'Zephyr'] as const;
+export type ValidVoiceName = (typeof VALID_VOICE_NAMES)[number];
+const VALID_VOICES = new Set<string>(VALID_VOICE_NAMES);
+
+export const ALLOWED_LIVE_MODELS = ['gemini-3.8-live', 'gemini-3.5-live'] as const;
+export const ALLOWED_TRANSCRIBE_MODELS = [
+  'gemini-3.5-transcribe',
+  'gemini-3.1-flash-lite',
+] as const;
+export const ALLOWED_VOICE_LANGUAGES = ['fa-IR', 'en-US', 'ar-SA', 'de-DE', 'fr-FR'] as const;
+
+export interface VoiceRuntimeConfig {
+  liveEnabled: boolean;
+  liveModel: string;
+  transcribeModel: string;
+  defaultVoice: ValidVoiceName;
+  systemLanguage: string;
+  timeoutMs: number;
+  maxAudioMb: number;
+  wsPath: string;
+  allowedVoices: readonly ValidVoiceName[];
+  allowedLiveModels: readonly string[];
+  allowedTranscribeModels: readonly string[];
+  allowedLanguages: readonly string[];
+}
+
+function clampInt(raw: string | undefined, fallback: number, min: number, max: number): number {
+  const num = Number(raw);
+  if (!Number.isFinite(num)) return fallback;
+  return Math.max(min, Math.min(max, Math.round(num)));
+}
+
+export function getVoiceRuntimeConfig(): VoiceRuntimeConfig {
+  const rawEnabled = (process.env.VOICE_LIVE_ENABLED ?? 'true').trim().toLowerCase();
+  const liveEnabled = rawEnabled !== 'false' && rawEnabled !== '0' && rawEnabled !== 'no';
+
+  const rawLiveModel = (process.env.GEMINI_LIVE_MODEL ?? 'gemini-3.8-live').trim();
+  const liveModel = (ALLOWED_LIVE_MODELS as readonly string[]).includes(rawLiveModel)
+    ? rawLiveModel
+    : 'gemini-3.8-live';
+
+  const rawTranscribeModel = (process.env.GEMINI_TRANSCRIBE_MODEL ?? 'gemini-3.5-transcribe').trim();
+  const transcribeModel = (ALLOWED_TRANSCRIBE_MODELS as readonly string[]).includes(rawTranscribeModel)
+    ? rawTranscribeModel
+    : 'gemini-3.5-transcribe';
+
+  const rawVoice = (process.env.VOICE_DEFAULT_NAME ?? 'Zephyr').trim();
+  const defaultVoice: ValidVoiceName = VALID_VOICES.has(rawVoice)
+    ? (rawVoice as ValidVoiceName)
+    : 'Zephyr';
+
+  const rawLang = (process.env.VOICE_SYSTEM_LANGUAGE ?? 'fa-IR').trim();
+  const systemLanguage = (ALLOWED_VOICE_LANGUAGES as readonly string[]).includes(rawLang)
+    ? rawLang
+    : 'fa-IR';
+
+  const timeoutMs = clampInt(process.env.VOICE_AUDIO_TIMEOUT_MS, 12000, 3000, 60000);
+  const maxAudioMb = clampInt(process.env.VOICE_MAX_AUDIO_MB, 10, 1, 25);
+
+  const rawWsPath = (process.env.VOICE_LIVE_WS_PATH ?? '/api/live-ws').trim();
+  const wsPath = rawWsPath.startsWith('/api/') && /^\/api\/[a-zA-Z0-9/_-]+$/.test(rawWsPath)
+    ? rawWsPath
+    : '/api/live-ws';
+
+  return {
+    liveEnabled,
+    liveModel,
+    transcribeModel,
+    defaultVoice,
+    systemLanguage,
+    timeoutMs,
+    maxAudioMb,
+    wsPath,
+    allowedVoices: VALID_VOICE_NAMES,
+    allowedLiveModels: ALLOWED_LIVE_MODELS,
+    allowedTranscribeModels: ALLOWED_TRANSCRIBE_MODELS,
+    allowedLanguages: ALLOWED_VOICE_LANGUAGES,
+  };
+}
+
 export async function transcribeAudioBuffer(
   base64Audio: string,
   mimeType: string
 ): Promise<string> {
-  const ai = getGeminiClient(12000);
+  const voiceCfg = getVoiceRuntimeConfig();
+  const ai = getGeminiClient(voiceCfg.timeoutMs);
 
   const response = await Promise.race([
     ai.models.generateContent({
-      model: 'gemini-3.5-transcribe',
+      model: voiceCfg.transcribeModel,
       contents: {
         parts: [
           {
@@ -336,23 +484,25 @@ export async function transcribeAudioBuffer(
             },
           },
           {
-            text: 'Transcribe this audio accurately in its spoken language (Persian or English). Output only the transcription text.',
+            text: `Transcribe this audio accurately in its spoken language (preferred language: ${voiceCfg.systemLanguage}; Persian or English supported). Output only the transcription text.`,
           },
         ],
       },
     }),
     new Promise<never>((_, reject) =>
-      setTimeout(() => reject(new Error('Audio transcription request timed out')), 12200)
+      setTimeout(
+        () => reject(new Error('Audio transcription request timed out')),
+        voiceCfg.timeoutMs + 200
+      )
     ),
   ]);
 
   return (response.text ?? '').trim();
 }
 
-const VALID_VOICES = new Set(['Puck', 'Charon', 'Kore', 'Fenrir', 'Zephyr']);
-
 export function attachLiveVoiceWebSocket(httpServer: HttpServer) {
-  const wss = new WebSocketServer({ server: httpServer, path: '/api/live-ws' });
+  const startupCfg = getVoiceRuntimeConfig();
+  const wss = new WebSocketServer({ server: httpServer, path: startupCfg.wsPath });
 
   wss.on('connection', async (clientWs: WebSocket, req) => {
     let liveSession: Awaited<ReturnType<GoogleGenAI['live']['connect']>> | null = null;
@@ -365,14 +515,26 @@ export function attachLiveVoiceWebSocket(httpServer: HttpServer) {
     };
 
     try {
-      const url = new URL(req.url || '/api/live-ws', 'http://localhost');
-      const voiceParam = url.searchParams.get('voice') || 'Zephyr';
-      const voiceName = VALID_VOICES.has(voiceParam) ? voiceParam : 'Zephyr';
+      const voiceCfg = getVoiceRuntimeConfig();
+      if (!voiceCfg.liveEnabled) {
+        sendJson({ error: 'Live voice assistant is currently disabled by environment settings.' });
+        clientWs.close();
+        return;
+      }
+
+      const url = new URL(req.url || voiceCfg.wsPath, 'http://localhost');
+      const voiceParam = url.searchParams.get('voice') || voiceCfg.defaultVoice;
+      const voiceName = VALID_VOICES.has(voiceParam) ? voiceParam : voiceCfg.defaultVoice;
       const contextParam = url.searchParams.get('context') || '';
 
-      const ai = getGeminiClient();
+      const voiceDialectMatches = contextParam
+        ? retrieveBandariContext(contextParam, 6)
+        : [];
+      const voiceDialectBlock = formatBandariRagPromptBlock(voiceDialectMatches);
+
+      const ai = getGeminiClient(voiceCfg.timeoutMs);
       liveSession = await ai.live.connect({
-        model: 'gemini-3.8-live',
+        model: voiceCfg.liveModel,
         config: {
           responseModalities: [Modality.AUDIO],
           speechConfig: {
@@ -381,8 +543,11 @@ export function attachLiveVoiceWebSocket(httpServer: HttpServer) {
           inputAudioTranscription: {},
           outputAudioTranscription: {},
           systemInstruction: [
-            'You are the Hormozgan Geo Live Voice Assistant.',
-            'Help the user explore Hormozgan Province places, markets, schools, and routes in concise, helpful spoken responses (Persian or English).',
+            'You are the Hormozgan Geo Live Voice Assistant & Bandar Abbas Dialect Guide.',
+            `Preferred default locale: ${voiceCfg.systemLanguage}.`,
+            'Help the user explore Hormozgan Province places, markets, schools, routes, and authentic Bandari dialect vocabulary in concise, helpful spoken responses (Persian or English).',
+            `Grounded Bandari lexicon available: ${BANDARI_LEXICON_STATS.uniqueEntriesCount} unique entries from ${BANDARI_LEXICON_STATS.sourceFile} (vocabulary only; do not invent proverbs or poems).`,
+            voiceDialectBlock ? `Relevant Bandari terms:\n${voiceDialectBlock}` : '',
             contextParam ? `Current dataset summary: ${contextParam.slice(0, 800)}` : '',
           ]
             .filter(Boolean)

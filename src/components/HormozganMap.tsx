@@ -1638,16 +1638,31 @@ export function HormozganMap({
 
         {/* Floating Quick Driver Report Button */}
         {!reportMode && (
-          <button
-            type="button"
-            data-testid="open-quick-report-modal"
-            onClick={() => handleOpenQuickReportModal('report')}
-            className="absolute bottom-11 right-3 sm:bottom-3 sm:right-3 inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-red-600 hover:bg-red-700 text-white text-xs font-bold shadow-lg ring-2 ring-white/80 transition cursor-pointer"
-            dir="rtl"
-          >
-            <PlusCircle className="w-4 h-4" />
-            گزارش سریع راننده
-          </button>
+          <div className="absolute bottom-11 right-3 sm:bottom-3 sm:right-3 group" dir="rtl">
+            <span
+              aria-hidden="true"
+              className="pointer-events-none absolute -inset-1 rounded-full bg-gradient-to-l from-red-500/70 via-rose-500/60 to-amber-500/50 blur-lg animate-crisis-glow transition-all duration-500 ease-out group-hover:-inset-2 group-hover:opacity-95"
+            />
+            <button
+              type="button"
+              data-testid="open-quick-report-modal"
+              onClick={() => handleOpenQuickReportModal('report')}
+              className="relative overflow-hidden inline-flex items-center gap-2 px-3.5 py-2 rounded-full bg-gradient-to-l from-red-600 via-rose-600 to-red-700 hover:from-red-500 hover:via-rose-500 hover:to-red-600 text-white text-xs font-extrabold shadow-[0_10px_26px_-6px_rgba(220,38,38,0.62)] hover:shadow-[0_16px_32px_-6px_rgba(220,38,38,0.72)] ring-2 ring-white/85 hover:ring-white transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] hover:-translate-y-0.5 hover:scale-[1.04] active:translate-y-0 active:scale-[0.97] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-red-400/70 cursor-pointer"
+            >
+              <span
+                aria-hidden="true"
+                className="group-hover-sheen pointer-events-none absolute inset-y-0 -right-1/2 w-1/2 bg-gradient-to-l from-transparent via-white/30 to-transparent"
+              />
+              <span className="relative flex items-center justify-center w-5 h-5 rounded-full">
+                <span
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-0 rounded-full border border-amber-200/75 animate-sonar-ring"
+                />
+                <PlusCircle className="w-4 h-4 relative z-10 transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:rotate-90 group-hover:scale-110" />
+              </span>
+              <span className="relative z-10 whitespace-nowrap">گزارش سریع راننده</span>
+            </button>
+          </div>
         )}
 
         {/* Map Legend Footer */}

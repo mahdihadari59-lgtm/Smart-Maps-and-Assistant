@@ -105,6 +105,11 @@ export function subscribeActiveVoiceReports(
       onData(items);
     },
     (error) => {
+      const code = (error as { code?: string } | null)?.code;
+      if (code === 'unavailable') {
+        onError('ارتباط لحظه‌ای با دیتابیس صوتی موقتاً قطع است؛ سامانه در حالت آفلاین منتظر اتصال مجدد است.');
+        return;
+      }
       try {
         handleFirestoreError(error, OperationType.LIST, VOICE_COLLECTION);
       } catch (wrapped) {

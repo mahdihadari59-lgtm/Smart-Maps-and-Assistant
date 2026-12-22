@@ -18,14 +18,34 @@ import {
   updateGeoRecordForUser,
 } from './src/db/geoRecords.ts';
 import {
+  ALLOWED_LIVE_MODELS,
+  ALLOWED_TRANSCRIBE_MODELS,
+  ALLOWED_VOICE_LANGUAGES,
+  VALID_VOICE_NAMES,
   attachLiveVoiceWebSocket,
   formatGeminiApiError,
+  getVoiceRuntimeConfig,
   queryGeoRagWithMapsGrounding,
   reverseGeocodeWithMapsGrounding,
   sendMultiTurnChat,
   synthesizeRouteNarrative,
   transcribeAudioBuffer,
+  translateBandariDialect,
+  type DialectTranslationDirection,
 } from './src/lib/gemini.ts';
+import {
+  BANDARI_LEXICON_STATS,
+  buildBandariJsonlDataset,
+  retrieveBandariContext,
+  searchBandariLexicon,
+} from './src/data/bandariLexicon.ts';
+import {
+  ALLOWED_ELEVENLABS_MODELS,
+  VOICE_ID_PATTERN,
+  getElevenLabsConfig,
+  listElevenLabsVoices,
+  synthesizeWithElevenLabs,
+} from './src/lib/elevenlabs.ts';
 import { INITIAL_HORMOZGAN_RECORDS } from './src/data/hormozganSeed.ts';
 import { isUnnamedRecord, validateCoordinates } from './src/utils/geoRules.ts';
 import { computeOptimalRoute, retrieveRelevantStops } from './src/utils/routingEngine.ts';
@@ -92,6 +112,108 @@ async function startServer() {
       cloudHost: process.env.SQL_HOST ?? '127.0.0.1',
       dbName: process.env.SQL_DB_NAME ?? 'hormozgan_offline_rag.db',
       activeModels: ['gemini-4-hydrogen', 'gemini-3.1-flash-lite'],
+      voice: getVoiceRuntimeConfig(),
+    });
+  });
+
+  app.get('/api/settings/voice', (_req, res) => {
+    const geminiConfigured = Boolean(
+      process.env.GEMINI_API_KEY && process.env.GEMINI_API_KEY !== 'replace_with_a_Gemini_API_key'
+    );
+    res.json({
+      ...getVoiceRuntimeConfig(),
+      geminiConfigured,
+    });
+  });
+
+  app.post('/api/settings/voice', (req, res) => {
+    const body = req.body ?? {};
+    const {
+      liveEnabled,
+      liveModel,
+      transcribeModel,
+      defaultVoice,
+      systemLanguage,
+      timeoutMs,
+      maxAudioMb,
+    } = body as Record<string, unknown>;
+
+    if (liveEnabled !== undefined) {
+      if (typeof liveEnabled !== 'boolean') {
+        res.status(400).json({ error: 'liveEnabled must be a boolean.' });
+        return;
+      }
+      process.env.VOICE_LIVE_ENABLED = liveEnabled ? 'true' : 'false';
+    }
+
+    if (liveModel !== undefined) {
+      if (typeof liveModel !== 'string' || !(ALLOWED_LIVE_MODELS as readonly string[]).includes(liveModel)) {
+        res.status(400).json({ error: 'Unsupported GEMINI_LIVE_MODEL value.' });
+        return;
+      }
+      process.env.GEMINI_LIVE_MODEL = liveModel;
+    }
+
+    if (transcribeModel !== undefined) {
+      if (
+        typeof transcribeModel !== 'string' ||
+        !(ALLOWED_TRANSCRIBE_MODELS as readonly string[]).includes(transcribeModel)
+      ) {
+        res.status(400).json({ error: 'Unsupported GEMINI_TRANSCRIBE_MODEL value.' });
+        return;
+      }
+      process.env.GEMINI_TRANSCRIBE_MODEL = transcribeModel;
+    }
+
+    if (defaultVoice !== undefined) {
+      if (
+        typeof defaultVoice !== 'string' ||
+        !(VALID_VOICE_NAMES as readonly string[]).includes(defaultVoice)
+      ) {
+        res.status(400).json({ error: 'Unsupported VOICE_DEFAULT_NAME value.' });
+        return;
+      }
+      process.env.VOICE_DEFAULT_NAME = defaultVoice;
+    }
+
+    if (systemLanguage !== undefined) {
+      if (
+        typeof systemLanguage !== 'string' ||
+        !(ALLOWED_VOICE_LANGUAGES as readonly string[]).includes(systemLanguage)
+      ) {
+        res.status(400).json({ error: 'Unsupported VOICE_SYSTEM_LANGUAGE value.' });
+        return;
+      }
+      process.env.VOICE_SYSTEM_LANGUAGE = systemLanguage;
+    }
+
+    if (timeoutMs !== undefined) {
+      const parsedTimeout = Number(timeoutMs);
+      if (!Number.isFinite(parsedTimeout) || parsedTimeout < 3000 || parsedTimeout > 60000) {
+        res.status(400).json({ error: 'VOICE_AUDIO_TIMEOUT_MS must be between 3000 and 60000.' });
+        return;
+      }
+      process.env.VOICE_AUDIO_TIMEOUT_MS = String(Math.round(parsedTimeout));
+    }
+
+    if (maxAudioMb !== undefined) {
+      const parsedMb = Number(maxAudioMb);
+      if (!Number.isFinite(parsedMb) || parsedMb < 1 || parsedMb > 25) {
+        res.status(400).json({ error: 'VOICE_MAX_AUDIO_MB must be between 1 and 25.' });
+        return;
+      }
+      process.env.VOICE_MAX_AUDIO_MB = String(Math.round(parsedMb));
+    }
+
+    const geminiConfigured = Boolean(
+      process.env.GEMINI_API_KEY && process.env.GEMINI_API_KEY !== 'replace_with_a_Gemini_API_key'
+    );
+    res.json({
+      success: true,
+      config: {
+        ...getVoiceRuntimeConfig(),
+        geminiConfigured,
+      },
     });
   });
 
@@ -103,6 +225,209 @@ async function startServer() {
     }
     process.env.GEMINI_API_KEY = apiKey.trim();
     res.json({ success: true, message: 'Gemini API key updated successfully in backend environment.' });
+  });
+
+  // =========================================================================
+  // ElevenLabs Neural Multilingual TTS Proxy (API key stays server-side only)
+  // =========================================================================
+
+  app.get('/api/settings/elevenlabs', (_req, res) => {
+    res.json(getElevenLabsConfig());
+  });
+
+  app.post('/api/settings/elevenlabs', (req, res) => {
+    const { voiceId, modelId, stability, similarityBoost, timeoutMs } =
+      (req.body ?? {}) as Record<string, unknown>;
+
+    if (voiceId !== undefined) {
+      if (typeof voiceId !== 'string' || !VOICE_ID_PATTERN.test(voiceId.trim())) {
+        res.status(400).json({ error: 'Invalid ELEVENLABS_VOICE_ID format (10-40 alphanumeric chars).' });
+        return;
+      }
+      process.env.ELEVENLABS_VOICE_ID = voiceId.trim();
+    }
+
+    if (modelId !== undefined) {
+      if (
+        typeof modelId !== 'string' ||
+        !(ALLOWED_ELEVENLABS_MODELS as readonly string[]).includes(modelId.trim())
+      ) {
+        res.status(400).json({ error: 'Unsupported ELEVENLABS_MODEL_ID value.' });
+        return;
+      }
+      process.env.ELEVENLABS_MODEL_ID = modelId.trim();
+    }
+
+    if (stability !== undefined) {
+      const n = Number(stability);
+      if (!Number.isFinite(n) || n < 0 || n > 1) {
+        res.status(400).json({ error: 'ELEVENLABS_STABILITY must be between 0 and 1.' });
+        return;
+      }
+      process.env.ELEVENLABS_STABILITY = String(Number(n.toFixed(2)));
+    }
+
+    if (similarityBoost !== undefined) {
+      const n = Number(similarityBoost);
+      if (!Number.isFinite(n) || n < 0 || n > 1) {
+        res.status(400).json({ error: 'ELEVENLABS_SIMILARITY_BOOST must be between 0 and 1.' });
+        return;
+      }
+      process.env.ELEVENLABS_SIMILARITY_BOOST = String(Number(n.toFixed(2)));
+    }
+
+    if (timeoutMs !== undefined) {
+      const n = Number(timeoutMs);
+      if (!Number.isFinite(n) || n < 3000 || n > 45000) {
+        res.status(400).json({ error: 'ELEVENLABS_TIMEOUT_MS must be between 3000 and 45000.' });
+        return;
+      }
+      process.env.ELEVENLABS_TIMEOUT_MS = String(Math.round(n));
+    }
+
+    res.json({ success: true, config: getElevenLabsConfig() });
+  });
+
+  app.get('/api/elevenlabs/voices', async (_req, res) => {
+    try {
+      const voices = await listElevenLabsVoices();
+      res.json({ voices });
+    } catch (error: unknown) {
+      const status = (error as { status?: number })?.status ?? 502;
+      const message = error instanceof Error ? error.message : 'Unable to fetch ElevenLabs voices.';
+      res.status(status).json({ error: message });
+    }
+  });
+
+  app.post('/api/tts/elevenlabs', async (req, res) => {
+    try {
+      const { text, voiceId, modelId, stability, similarityBoost } =
+        (req.body ?? {}) as Record<string, unknown>;
+      if (typeof text !== 'string' || text.trim().length === 0) {
+        res.status(400).json({ error: 'Text is required for ElevenLabs synthesis.' });
+        return;
+      }
+
+      const result = await synthesizeWithElevenLabs({
+        text,
+        voiceId: typeof voiceId === 'string' ? voiceId : undefined,
+        modelId: typeof modelId === 'string' ? modelId : undefined,
+        stability: stability !== undefined ? Number(stability) : undefined,
+        similarityBoost: similarityBoost !== undefined ? Number(similarityBoost) : undefined,
+      });
+
+      res.setHeader('Content-Type', result.contentType);
+      res.setHeader('Cache-Control', 'no-store');
+      res.setHeader('X-ElevenLabs-Voice', result.voiceId);
+      res.setHeader('X-ElevenLabs-Model', result.modelId);
+      res.send(result.audioBuffer);
+    } catch (error: unknown) {
+      const status = (error as { status?: number })?.status ?? 502;
+      const message =
+        error instanceof Error ? error.message : 'ElevenLabs speech synthesis failed.';
+      res.status(status).json({ error: message });
+    }
+  });
+
+  // =========================================================================
+  // Bandar Abbas Dialect Lexicon, RAG Translation & Fine-Tuning JSONL Export
+  // =========================================================================
+
+  app.get('/api/dialect/stats', (_req, res) => {
+    res.json(BANDARI_LEXICON_STATS);
+  });
+
+  app.get('/api/dialect/search', (req, res) => {
+    const q = typeof req.query.q === 'string' ? req.query.q : '';
+    const category = typeof req.query.category === 'string' ? req.query.category : '';
+    const dialect = typeof req.query.dialect === 'string' ? req.query.dialect : '';
+    const rawLimit = Number(req.query.limit ?? 60);
+    const limit = Number.isFinite(rawLimit) ? Math.max(1, Math.min(Math.round(rawLimit), 500)) : 60;
+
+    const results = searchBandariLexicon({ query: q, category, dialect, limit });
+    res.json({
+      count: results.length,
+      totalUnique: BANDARI_LEXICON_STATS.uniqueEntriesCount,
+      results,
+    });
+  });
+
+  app.post('/api/dialect/translate', async (req, res) => {
+    const { text, direction } = (req.body ?? {}) as Record<string, unknown>;
+    if (typeof text !== 'string' || text.trim().length === 0) {
+      res.status(400).json({ error: 'Translation text is required.' });
+      return;
+    }
+    if (text.length > 1000) {
+      res.status(400).json({ error: 'Text exceeds the 1000-character limit.' });
+      return;
+    }
+
+    const safeDirection: DialectTranslationDirection =
+      direction === 'fa_to_bandari' ? 'fa_to_bandari' : 'bandari_to_fa';
+    const cleanText = text.trim();
+    const matchedEntries = retrieveBandariContext(cleanText, 12);
+
+    const buildOfflineReply = (notice?: string) => {
+      if (matchedEntries.length === 0) {
+        return {
+          mode: 'offline_lexicon' as const,
+          direction: safeDirection,
+          matchedEntries: [],
+          translation:
+            'این عبارت به‌صورت مستقیم در ۴۱۱ مدخل یکتای واژه‌نامه «سیرگپ.pdf» پیدا نشد. کلیدواژه ساده‌تری مثل یک اسم یا صفت بومی یا فارسی را امتحان کنید.',
+          ...(notice ? { notice } : {}),
+        };
+      }
+
+      const topLines = matchedEntries.slice(0, 5).map((entry) =>
+        safeDirection === 'fa_to_bandari'
+          ? `• ${entry.shortMeaning} ← ${entry.word} [${entry.pronunciation}] (${entry.dialect} | ${entry.category})`
+          : `• ${entry.word} [${entry.pronunciation}] ← ${entry.shortMeaning} (${entry.dialect} | ${entry.category})${entry.description ? ` — ${entry.description}` : ''}`
+      );
+      return {
+        mode: 'offline_lexicon' as const,
+        direction: safeDirection,
+        matchedEntries,
+        translation: topLines.join('\n'),
+        ...(notice ? { notice } : {}),
+      };
+    };
+
+    const hasGeminiKey = Boolean(
+      process.env.GEMINI_API_KEY && process.env.GEMINI_API_KEY !== 'replace_with_a_Gemini_API_key'
+    );
+    if (!hasGeminiKey) {
+      res.json(
+        buildOfflineReply('حالت آفلاین واژه‌نامه فعال است (کلید مدل هوشمند روی سرور تنظیم نشده است).')
+      );
+      return;
+    }
+
+    try {
+      const result = await translateBandariDialect({
+        text: cleanText,
+        direction: safeDirection,
+      });
+      res.json({
+        mode: result.mode,
+        modelUsed: result.modelUsed,
+        direction: safeDirection,
+        translation: result.translation || buildOfflineReply().translation,
+        matchedEntries: result.matchedEntries,
+      });
+    } catch (error: unknown) {
+      const formatted = formatGeminiApiError(error);
+      res.json(buildOfflineReply(`پاسخ آفلاین واژه‌نامه نمایش داده شد: ${formatted.message}`));
+    }
+  });
+
+  app.get('/api/dialect/export/jsonl', (_req, res) => {
+    const jsonl = buildBandariJsonlDataset();
+    res.setHeader('Content-Type', 'application/x-ndjson; charset=utf-8');
+    res.setHeader('Content-Disposition', 'attachment; filename="bandari-dialect-training.jsonl"');
+    res.setHeader('Cache-Control', 'no-store');
+    res.send(jsonl);
   });
 
   app.post('/api/local-knowledge/answer', async (req, res) => {
@@ -448,13 +773,22 @@ async function startServer() {
         return;
       }
 
+      const voiceCfg = getVoiceRuntimeConfig();
+      const approxBytes = Math.ceil((audioBase64.length * 3) / 4);
+      if (approxBytes > voiceCfg.maxAudioMb * 1024 * 1024) {
+        res.status(413).json({
+          error: `Audio payload exceeds the configured ${voiceCfg.maxAudioMb} MB limit.`,
+        });
+        return;
+      }
+
       const safeMime =
         typeof mimeType === 'string' && mimeType.startsWith('audio/')
           ? mimeType.split(';')[0]
           : 'audio/webm';
 
       const transcript = await transcribeAudioBuffer(audioBase64, safeMime);
-      res.json({ transcript });
+      res.json({ transcript, modelUsed: voiceCfg.transcribeModel });
     } catch (error: unknown) {
       console.error('Audio transcription failed:', error);
       const formatted = formatGeminiApiError(error);
@@ -523,9 +857,33 @@ async function startServer() {
 
   if (process.env.NODE_ENV !== 'production') {
     const vite = await createViteServer({
-      server: { middlewareMode: true },
+      server: {
+        middlewareMode: true,
+        hmr: false,
+        ws: false,
+      },
       appType: 'spa',
     });
+
+    app.get('/@vite/client', async (_req, res, next) => {
+      try {
+        const result = await vite.transformRequest('/@vite/client');
+        if (!result) {
+          next();
+          return;
+        }
+        const patched = result.code.replace(
+          'transport.connect(createHMRHandler(handleMessage));',
+          '/* HMR WebSocket disabled in preview middlewareMode */'
+        );
+        res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
+        res.setHeader('Cache-Control', 'no-cache');
+        res.send(patched);
+      } catch (err) {
+        next(err);
+      }
+    });
+
     app.use(vite.middlewares);
   } else {
     const distPath = path.resolve(__dirname, 'dist');
