@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
   CalendarDays,
@@ -11,6 +11,8 @@ import {
   ChevronRight,
   Film,
   MapPin,
+  Pause,
+  Play,
   Sparkles,
 } from 'lucide-react';
 import {
@@ -18,6 +20,7 @@ import {
   HORMOZGAN_CALENDAR_EVENTS,
   PERSIAN_MONTHS,
   type CalendarEventItem,
+  type CalendarEventType,
   type MotionVariant,
 } from '../data/hormozganCulture';
 
@@ -26,12 +29,33 @@ interface CultureCalendarProps {
   onSelectEventModal: (event: CalendarEventItem) => void;
 }
 
+type EventTypeFilter = 'all' | CalendarEventType;
+
 const WEEKDAYS_FA = ['ش', 'ی', 'د', 'س', 'چ', 'پ', 'ج'];
 
 const MOTION_CLASS_MAP: Record<MotionVariant, string> = {
   a: 'animate-ken-burns-a',
   b: 'animate-ken-burns-b',
   c: 'animate-ken-burns-c',
+};
+
+const SEASON_STYLE_MAP: Record<string, { badge: string; accent: string }> = {
+  بهار: {
+    badge: 'bg-emerald-50 text-emerald-800 border-emerald-200',
+    accent: 'from-emerald-500/10 via-amber-500/5 to-transparent',
+  },
+  تابستان: {
+    badge: 'bg-amber-50 text-amber-900 border-amber-200',
+    accent: 'from-amber-500/12 via-orange-500/5 to-transparent',
+  },
+  پاییز: {
+    badge: 'bg-orange-50 text-orange-900 border-orange-200',
+    accent: 'from-orange-500/10 via-rose-500/5 to-transparent',
+  },
+  زمستان: {
+    badge: 'bg-sky-50 text-sky-900 border-sky-200',
+    accent: 'from-sky-500/12 via-indigo-500/5 to-transparent',
+  },
 };
 
 const SMOOTH_EASE = [0.22, 1, 0.36, 1] as const;
@@ -49,35 +73,53 @@ export function CultureCalendar({
   const [selectedMonthId, setSelectedMonthId] = useState<number>(4);
   const [selectedEventId, setSelectedEventId] = useState<string>('evt-nowruz-sayyad');
   const [monthDirection, setMonthDirection] = useState<number>(1);
+  const [typeFilter, setTypeFilter] = useState<EventTypeFilter>('all');
+  const [autoPlayEvents, setAutoPlayEvents] = useState<boolean>(false);
+
+  const timelineItemRefs = useRef<Record<string, HTMLButtonElement | null>>({});
+
+  const filteredEvents = useMemo(() => {
+    if (typeFilter === 'all') return HORMOZGAN_CALENDAR_EVENTS;
+    return HORMOZGAN_CALENDAR_EVENTS.filter((e) => e.type === typeFilter);
+  }, [typeFilter]);
 
   const monthMeta =
     PERSIAN_MONTHS.find((m) => m.id === selectedMonthId) ?? PERSIAN_MONTHS[0];
 
+  const seasonStyle = SEASON_STYLE_MAP[monthMeta.seasonFa] ?? SEASON_STYLE_MAP['تابستان'];
+
   const eventsInMonth = useMemo(
+    () => filteredEvents.filter((e) => e.month === selectedMonthId),
+    [filteredEvents, selectedMonthId]
+  );
+
+  const allEventsInMonth = useMemo(
     () => HORMOZGAN_CALENDAR_EVENTS.filter((e) => e.month === selectedMonthId),
     [selectedMonthId]
   );
 
   const eventByDay = useMemo(() => {
     const map = new Map<number, CalendarEventItem[]>();
-    for (const evt of eventsInMonth) {
+    for (const evt of allEventsInMonth) {
       const prev = map.get(evt.day) ?? [];
       prev.push(evt);
       map.set(evt.day, prev);
     }
     return map;
-  }, [eventsInMonth]);
+  }, [allEventsInMonth]);
 
   const activeEvent = useMemo(() => {
-    const exact = HORMOZGAN_CALENDAR_EVENTS.find((e) => e.id === selectedEventId);
-    if (exact && exact.month === selectedMonthId) return exact;
-    return eventsInMonth[0] ?? HORMOZGAN_CALENDAR_EVENTS[0];
-  }, [selectedEventId, selectedMonthId, eventsInMonth]);
+    const exact = filteredEvents.find((e) => e.id === selectedEventId);
+    if (exact) return exact;
+    const inMonth = eventsInMonth[0];
+    if (inMonth) return inMonth;
+    return filteredEvents[0] ?? HORMOZGAN_CALENDAR_EVENTS[0];
+  }, [selectedEventId, filteredEvents, eventsInMonth]);
 
   const handleSelectMonth = (monthId: number) => {
     setMonthDirection(monthId >= selectedMonthId ? 1 : -1);
     setSelectedMonthId(monthId);
-    const first = HORMOZGAN_CALENDAR_EVENTS.find((e) => e.month === monthId);
+    const first = filteredEvents.find((e) => e.month === monthId);
     if (first) {
       setSelectedEventId(first.id);
     }
@@ -87,7 +129,7 @@ export function CultureCalendar({
     setMonthDirection(delta);
     const next = ((selectedMonthId - 1 + delta + 12) % 12) + 1;
     setSelectedMonthId(next);
-    const first = HORMOZGAN_CALENDAR_EVENTS.find((e) => e.month === next);
+    const first = filteredEvents.find((e) => e.month === next);
     if (first) {
       setSelectedEventId(first.id);
     }
@@ -98,6 +140,52 @@ export function CultureCalendar({
     setSelectedMonthId(evt.month);
     setSelectedEventId(evt.id);
   };
+
+  const handleStepEvent = (delta: number) => {
+    if (filteredEvents.length === 0) return;
+    const currentIdx = Math.max(
+      0,
+      filteredEvents.findIndex((e) => e.id === activeEvent.id)
+    );
+    const nextIdx = (currentIdx + delta + filteredEvents.length) % filteredEvents.length;
+    handleJumpToEvent(filteredEvents[nextIdx]);
+  };
+
+  const handleFilterChange = (nextFilter: EventTypeFilter) => {
+    setTypeFilter(nextFilter);
+    const pool =
+      nextFilter === 'all'
+        ? HORMOZGAN_CALENDAR_EVENTS
+        : HORMOZGAN_CALENDAR_EVENTS.filter((e) => e.type === nextFilter);
+    if (pool.length > 0 && !pool.some((e) => e.id === selectedEventId)) {
+      setMonthDirection(pool[0].month >= selectedMonthId ? 1 : -1);
+      setSelectedMonthId(pool[0].month);
+      setSelectedEventId(pool[0].id);
+    }
+  };
+
+  // Auto-advance yearly events slideshow when enabled
+  useEffect(() => {
+    if (!autoPlayEvents || filteredEvents.length <= 1) return;
+    const timer = window.setInterval(() => {
+      const idx = filteredEvents.findIndex((e) => e.id === activeEvent.id);
+      const next = filteredEvents[(idx + 1) % filteredEvents.length];
+      if (next) {
+        setMonthDirection(next.month >= selectedMonthId ? 1 : -1);
+        setSelectedMonthId(next.month);
+        setSelectedEventId(next.id);
+      }
+    }, 5500);
+    return () => window.clearInterval(timer);
+  }, [autoPlayEvents, filteredEvents, activeEvent.id, selectedMonthId]);
+
+  // Smoothly scroll the active event card in the yearly timeline strip into view
+  useEffect(() => {
+    const el = timelineItemRefs.current[activeEvent.id];
+    if (el) {
+      el.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+    }
+  }, [activeEvent.id]);
 
   const leadingBlanks = Array.from({ length: monthMeta.startWeekday });
   const daysArray = Array.from({ length: monthMeta.days }, (_, idx) => idx + 1);
@@ -114,26 +202,103 @@ export function CultureCalendar({
       className="space-y-5"
       dir="rtl"
     >
-      {/* Month Pills Bar */}
-      <div className="rounded-2xl border border-slate-200 bg-white p-3.5 shadow-xs sm:p-4">
-        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+      {/* Month Pills & Interactive Category Filters Bar */}
+      <div className="space-y-3 rounded-2xl border border-slate-200 bg-white p-3.5 shadow-xs sm:p-4">
+        <div className="flex flex-wrap items-center justify-between gap-2.5">
           <div className="flex items-center gap-2 text-sm font-extrabold text-slate-900">
             <CalendarDays className="h-4 w-4 text-amber-600" />
             تقویم رویدادها و آیین‌های بومی استان هرمزگان (شمسی)
           </div>
-          <div className="flex flex-wrap items-center gap-2.5 text-[10px] font-semibold text-slate-600">
-            {Object.entries(EVENT_TYPE_META).map(([key, meta]) => (
-              <span key={key} className="inline-flex items-center gap-1">
-                <span className={`h-2 w-2 rounded-full ${meta.dotClass}`} />
-                {meta.labelFa}
-              </span>
-            ))}
+
+          <div className="flex items-center gap-2">
+            <motion.button
+              type="button"
+              whileTap={{ scale: 0.94 }}
+              onClick={() => setAutoPlayEvents((prev) => !prev)}
+              className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[11px] font-bold transition cursor-pointer ${
+                autoPlayEvents
+                  ? 'border-amber-500 bg-amber-500 text-slate-950 shadow-xs'
+                  : 'border-slate-200 bg-slate-50 text-slate-700 hover:border-amber-300 hover:bg-amber-50'
+              }`}
+            >
+              {autoPlayEvents ? (
+                <>
+                  <Pause className="h-3 w-3" />
+                  توقف تور سالانه
+                </>
+              ) : (
+                <>
+                  <Play className="h-3 w-3" />
+                  پخش خودکار رویدادهای سال
+                </>
+              )}
+            </motion.button>
           </div>
         </div>
 
+        {/* Category Filter Pills */}
+        <div className="flex flex-wrap items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => handleFilterChange('all')}
+            className={`relative rounded-full px-3 py-1 text-[11px] font-bold transition-colors cursor-pointer ${
+              typeFilter === 'all'
+                ? 'text-white'
+                : 'bg-slate-100 text-slate-700 hover:bg-slate-200/80'
+            }`}
+          >
+            {typeFilter === 'all' && (
+              <motion.span
+                layoutId="calendar-type-pill"
+                transition={{ type: 'spring', stiffness: 430, damping: 32 }}
+                className="absolute inset-0 rounded-full bg-slate-900 shadow-xs"
+              />
+            )}
+            <span className="relative z-10">
+              همه ({toPersianDigits(HORMOZGAN_CALENDAR_EVENTS.length)})
+            </span>
+          </button>
+
+          {(Object.entries(EVENT_TYPE_META) as [CalendarEventType, (typeof EVENT_TYPE_META)[CalendarEventType]][]).map(
+            ([key, meta]) => {
+              const isSelected = typeFilter === key;
+              const count = HORMOZGAN_CALENDAR_EVENTS.filter((e) => e.type === key).length;
+              return (
+                <button
+                  key={key}
+                  type="button"
+                  onClick={() => handleFilterChange(key)}
+                  className={`relative inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[11px] font-bold transition-colors cursor-pointer ${
+                    isSelected
+                      ? 'text-white'
+                      : 'bg-slate-100 text-slate-700 hover:bg-slate-200/80'
+                  }`}
+                >
+                  {isSelected && (
+                    <motion.span
+                      layoutId="calendar-type-pill"
+                      transition={{ type: 'spring', stiffness: 430, damping: 32 }}
+                      className="absolute inset-0 rounded-full bg-slate-900 shadow-xs"
+                    />
+                  )}
+                  <span
+                    className={`relative z-10 h-2 w-2 rounded-full ${
+                      isSelected ? 'bg-amber-400' : meta.dotClass
+                    }`}
+                  />
+                  <span className="relative z-10">
+                    {meta.labelFa} ({toPersianDigits(count)})
+                  </span>
+                </button>
+              );
+            }
+          )}
+        </div>
+
+        {/* Month Selector Pills */}
         <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
           {PERSIAN_MONTHS.map((m) => {
-            const count = HORMOZGAN_CALENDAR_EVENTS.filter((e) => e.month === m.id).length;
+            const count = filteredEvents.filter((e) => e.month === m.id).length;
             const isSelected = m.id === selectedMonthId;
             return (
               <button
@@ -145,7 +310,7 @@ export function CultureCalendar({
                     ? 'border-amber-600 text-white'
                     : count > 0
                       ? 'border-amber-200 bg-amber-50/70 text-amber-950 hover:bg-amber-100'
-                      : 'border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100'
+                      : 'border-slate-200 bg-slate-50 text-slate-400 hover:bg-slate-100 hover:text-slate-600'
                 }`}
               >
                 {isSelected && (
@@ -174,7 +339,9 @@ export function CultureCalendar({
       {/* Main Split: Interactive Calendar Grid + Animated Event Photo Card */}
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
         {/* Calendar Grid */}
-        <div className="rounded-3xl border border-slate-200 bg-white p-4 shadow-xs sm:p-5 lg:col-span-6">
+        <div
+          className={`relative overflow-hidden rounded-3xl border border-slate-200 bg-white bg-gradient-to-b p-4 shadow-xs transition-colors duration-500 sm:p-5 lg:col-span-6 ${seasonStyle.accent}`}
+        >
           <div className="mb-4 flex items-center justify-between gap-2">
             <AnimatePresence mode="wait">
               <motion.div
@@ -182,31 +349,41 @@ export function CultureCalendar({
                 initial={{ opacity: 0, x: monthDirection * -12 }}
                 animate={{ opacity: 1, x: 0 }}
                 exit={{ opacity: 0, x: monthDirection * 12 }}
-                transition={{ duration: 0.22, ease: SMOOTH_EASE }}
+                transition={{ duration: 0.24, ease: SMOOTH_EASE }}
+                className="flex items-center gap-2.5"
               >
-                <h3 className="text-lg font-extrabold text-slate-900">
-                  {monthMeta.nameFa}
-                </h3>
-                <p className="text-xs text-slate-500">
-                  فصل {monthMeta.seasonFa} • {toPersianDigits(eventsInMonth.length)} رویداد ثبت‌شده
-                </p>
+                <div>
+                  <h3 className="text-lg font-extrabold text-slate-900">
+                    {monthMeta.nameFa}
+                  </h3>
+                  <p className="text-xs text-slate-500">
+                    {toPersianDigits(eventsInMonth.length)} رویداد مطابق فیلتر
+                  </p>
+                </div>
+                <span
+                  className={`rounded-full border px-2.5 py-0.5 text-[10px] font-extrabold ${seasonStyle.badge}`}
+                >
+                  {monthMeta.seasonFa}
+                </span>
               </motion.div>
             </AnimatePresence>
             <div className="flex items-center gap-1.5">
               <motion.button
                 type="button"
+                whileHover={{ scale: 1.06 }}
                 whileTap={{ scale: 0.92 }}
                 onClick={() => handleStepMonth(-1)}
-                className="flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 text-slate-700 transition hover:border-amber-300 hover:bg-amber-50 cursor-pointer"
+                className="flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-700 transition hover:border-amber-300 hover:bg-amber-50 cursor-pointer"
                 aria-label="ماه قبل"
               >
                 <ChevronRight className="h-4 w-4" />
               </motion.button>
               <motion.button
                 type="button"
+                whileHover={{ scale: 1.06 }}
                 whileTap={{ scale: 0.92 }}
                 onClick={() => handleStepMonth(1)}
-                className="flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 text-slate-700 transition hover:border-amber-300 hover:bg-amber-50 cursor-pointer"
+                className="flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-700 transition hover:border-amber-300 hover:bg-amber-50 cursor-pointer"
                 aria-label="ماه بعد"
               >
                 <ChevronLeft className="h-4 w-4" />
@@ -227,7 +404,7 @@ export function CultureCalendar({
 
           <AnimatePresence mode="wait">
             <motion.div
-              key={selectedMonthId}
+              key={`${selectedMonthId}-${typeFilter}`}
               initial={{ opacity: 0, x: monthDirection * -16 }}
               animate={{ opacity: 1, x: 0 }}
               exit={{ opacity: 0, x: monthDirection * 16 }}
@@ -235,12 +412,15 @@ export function CultureCalendar({
             >
               <div className="grid grid-cols-7 gap-1.5">
                 {leadingBlanks.map((_, idx) => (
-                  <div key={`blank-${idx}`} className="aspect-square rounded-xl bg-slate-50/50" />
+                  <div key={`blank-${idx}`} className="aspect-square rounded-xl bg-slate-50/40" />
                 ))}
                 {daysArray.map((dayNum) => {
                   const dayEvents = eventByDay.get(dayNum) ?? [];
                   const hasEvent = dayEvents.length > 0;
                   const firstEvt = dayEvents[0];
+                  const matchesFilter =
+                    hasEvent &&
+                    (typeFilter === 'all' || dayEvents.some((e) => e.type === typeFilter));
                   const isSelected =
                     hasEvent &&
                     activeEvent.id === firstEvt.id &&
@@ -251,7 +431,7 @@ export function CultureCalendar({
                     return (
                       <div
                         key={dayNum}
-                        className="flex aspect-square items-center justify-center rounded-xl border border-slate-100 bg-white text-xs font-semibold text-slate-500 tabular-nums"
+                        className="flex aspect-square items-center justify-center rounded-xl border border-slate-100 bg-white/80 text-xs font-semibold text-slate-400 tabular-nums"
                       >
                         {toPersianDigits(dayNum)}
                       </div>
@@ -262,24 +442,37 @@ export function CultureCalendar({
                     <motion.button
                       key={dayNum}
                       type="button"
-                      whileHover={{ scale: 1.06 }}
-                      whileTap={{ scale: 0.94 }}
+                      whileHover={{ scale: matchesFilter ? 1.09 : 1.02 }}
+                      whileTap={{ scale: 0.92 }}
                       transition={{ type: 'spring', stiffness: 420, damping: 24 }}
                       onClick={() => setSelectedEventId(firstEvt.id)}
                       title={firstEvt.titleFa}
-                      className={`relative flex aspect-square flex-col items-center justify-center gap-0.5 rounded-xl border-2 text-xs font-extrabold tabular-nums transition-colors cursor-pointer ${
+                      className={`relative flex aspect-square flex-col items-center justify-center gap-0.5 rounded-xl border-2 text-xs font-extrabold tabular-nums transition-opacity cursor-pointer ${
                         isSelected
-                          ? 'border-slate-900 bg-slate-900 text-white shadow-md'
-                          : typeMeta?.dayBgClass
+                          ? 'border-transparent text-white shadow-md'
+                          : matchesFilter
+                            ? typeMeta?.dayBgClass
+                            : 'border-slate-200 bg-slate-50 text-slate-400 opacity-45'
                       }`}
                     >
-                      <span>{toPersianDigits(dayNum)}</span>
-                      <div className="flex items-center gap-0.5">
+                      {isSelected && (
+                        <motion.span
+                          layoutId="calendar-active-day-ring"
+                          transition={{ type: 'spring', stiffness: 400, damping: 28 }}
+                          className="absolute inset-0 rounded-[10px] bg-slate-900 shadow-lg ring-2 ring-amber-400"
+                        />
+                      )}
+                      <span className="relative z-10">{toPersianDigits(dayNum)}</span>
+                      <div className="relative z-10 flex items-center gap-0.5">
                         {dayEvents.map((e) => (
                           <span
                             key={e.id}
                             className={`h-1.5 w-1.5 rounded-full ${
-                              isSelected ? 'bg-amber-400' : EVENT_TYPE_META[e.type].dotClass
+                              isSelected
+                                ? 'bg-amber-400 animate-dot-glow'
+                                : matchesFilter
+                                  ? `${EVENT_TYPE_META[e.type].dotClass} animate-dot-glow`
+                                  : 'bg-slate-300'
                             }`}
                           />
                         ))}
@@ -290,8 +483,8 @@ export function CultureCalendar({
               </div>
 
               {eventsInMonth.length === 0 ? (
-                <div className="mt-4 rounded-xl border border-dashed border-slate-200 bg-slate-50 p-3 text-center text-xs text-slate-500">
-                  در این ماه رویداد شاخصی ثبت نشده است؛ از دکمه‌های ماه‌های دیگر استفاده کنید.
+                <div className="mt-4 rounded-xl border border-dashed border-slate-200 bg-white/80 p-3 text-center text-xs text-slate-500">
+                  در این ماه رویدادی مطابق فیلتر انتخاب‌شده ثبت نشده است؛ از نوار ماه‌ها یا گاه‌شمار سالانه استفاده کنید.
                 </div>
               ) : (
                 <div className="mt-4 space-y-2 border-t border-slate-100 pt-3">
@@ -304,7 +497,7 @@ export function CultureCalendar({
                       <motion.button
                         key={evt.id}
                         type="button"
-                        whileHover={{ x: -3 }}
+                        whileHover={{ x: -4 }}
                         whileTap={{ scale: 0.985 }}
                         onClick={() => setSelectedEventId(evt.id)}
                         className={`flex w-full items-center justify-between gap-2 rounded-xl border px-3 py-2 text-right text-xs transition-colors cursor-pointer ${
@@ -334,18 +527,18 @@ export function CultureCalendar({
                 key={`${activeEvent.id}-${motionEnabled ? 'm' : 's'}`}
                 src={activeEvent.imageUrl}
                 alt={activeEvent.titleFa}
-                initial={{ opacity: 0, scale: 1.04 }}
+                initial={{ opacity: 0, scale: 1.05 }}
                 animate={{ opacity: 1, scale: 1 }}
                 exit={{ opacity: 0 }}
-                transition={{ duration: 0.55, ease: SMOOTH_EASE }}
+                transition={{ duration: 0.65, ease: SMOOTH_EASE }}
                 className={`absolute inset-0 h-full w-full object-cover ${
                   motionEnabled ? MOTION_CLASS_MAP[activeEvent.motionVariant] : ''
                 }`}
               />
             </AnimatePresence>
-            <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-slate-950/88 via-slate-950/22 to-transparent" />
+            <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-slate-950/90 via-slate-950/24 to-transparent" />
             <div className="pointer-events-none absolute inset-0 overflow-hidden">
-              <div className="group-hover-sheen absolute inset-y-0 w-1/3 bg-gradient-to-r from-transparent via-white/20 to-transparent -translate-x-[250%]" />
+              <div className="group-hover-sheen absolute inset-y-0 w-1/3 bg-gradient-to-r from-transparent via-white/22 to-transparent -translate-x-[250%]" />
             </div>
 
             <div className="absolute inset-x-4 top-4 flex items-center justify-between gap-2">
@@ -353,27 +546,50 @@ export function CultureCalendar({
                 key={`date-${activeEvent.id}`}
                 initial={{ opacity: 0, y: -6 }}
                 animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.25, ease: SMOOTH_EASE }}
+                transition={{ duration: 0.28, ease: SMOOTH_EASE }}
                 className="inline-flex items-center gap-1 rounded-full bg-amber-500 px-3 py-1 text-xs font-extrabold text-slate-950 shadow-sm tabular-nums"
               >
                 <CalendarDays className="h-3.5 w-3.5" />
                 {toPersianDigits(activeEvent.day)} {activeEventMonth.nameFa}
               </motion.span>
-              {motionEnabled && (
-                <span className="inline-flex items-center gap-1 rounded-full border border-white/20 bg-slate-950/60 px-2.5 py-0.5 text-[10px] font-bold text-emerald-200 backdrop-blur-sm">
-                  <Film className="h-3 w-3" />
-                  تصویر متحرک
-                </span>
-              )}
+
+              <div className="flex items-center gap-1.5">
+                {motionEnabled && (
+                  <span className="inline-flex items-center gap-1 rounded-full border border-white/20 bg-slate-950/60 px-2.5 py-0.5 text-[10px] font-bold text-emerald-200 backdrop-blur-sm">
+                    <Film className="h-3 w-3 animate-dot-glow" />
+                    تصویر متحرک
+                  </span>
+                )}
+                <motion.button
+                  type="button"
+                  whileHover={{ scale: 1.08 }}
+                  whileTap={{ scale: 0.9 }}
+                  onClick={() => handleStepEvent(-1)}
+                  className="flex h-7 w-7 items-center justify-center rounded-full border border-white/25 bg-slate-950/55 text-white backdrop-blur-sm transition hover:bg-white hover:text-slate-900 cursor-pointer"
+                  aria-label="رویداد قبلی"
+                >
+                  <ChevronRight className="h-3.5 w-3.5" />
+                </motion.button>
+                <motion.button
+                  type="button"
+                  whileHover={{ scale: 1.08 }}
+                  whileTap={{ scale: 0.9 }}
+                  onClick={() => handleStepEvent(1)}
+                  className="flex h-7 w-7 items-center justify-center rounded-full border border-white/25 bg-slate-950/55 text-white backdrop-blur-sm transition hover:bg-white hover:text-slate-900 cursor-pointer"
+                  aria-label="رویداد بعدی"
+                >
+                  <ChevronLeft className="h-3.5 w-3.5" />
+                </motion.button>
+              </div>
             </div>
 
             <AnimatePresence mode="wait">
               <motion.div
                 key={`hero-text-${activeEvent.id}`}
-                initial={{ opacity: 0, y: 10 }}
+                initial={{ opacity: 0, y: 12 }}
                 animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -6 }}
-                transition={{ duration: 0.3, ease: SMOOTH_EASE }}
+                exit={{ opacity: 0, y: -8 }}
+                transition={{ duration: 0.34, ease: SMOOTH_EASE }}
                 className="absolute inset-x-4 bottom-4 space-y-1.5"
               >
                 <span
@@ -390,12 +606,22 @@ export function CultureCalendar({
                 </div>
               </motion.div>
             </AnimatePresence>
+
+            {/* Smooth Autoplay Progress Bar */}
+            {autoPlayEvents && (
+              <div className="pointer-events-none absolute inset-x-0 bottom-0 h-1 bg-white/15">
+                <div
+                  key={`${activeEvent.id}-${autoPlayEvents}`}
+                  className="animate-calendar-progress h-full w-full bg-gradient-to-l from-amber-400 via-amber-300 to-emerald-400"
+                />
+              </div>
+            )}
           </div>
 
           <AnimatePresence mode="wait">
             <motion.div
               key={`body-${activeEvent.id}`}
-              initial={{ opacity: 0, y: 8 }}
+              initial={{ opacity: 0, y: 10 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -6 }}
               transition={{ duration: 0.28, ease: SMOOTH_EASE }}
@@ -419,8 +645,8 @@ export function CultureCalendar({
               <div className="mt-auto flex justify-end pt-2">
                 <motion.button
                   type="button"
-                  whileHover={{ scale: 1.02 }}
-                  whileTap={{ scale: 0.97 }}
+                  whileHover={{ scale: 1.03 }}
+                  whileTap={{ scale: 0.96 }}
                   onClick={() => onSelectEventModal(activeEvent)}
                   className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-4 py-2 text-xs font-bold text-white transition hover:bg-amber-600 cursor-pointer"
                 >
@@ -435,22 +661,28 @@ export function CultureCalendar({
 
       {/* Horizontal Yearly Timeline Strip */}
       <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
-        <div className="mb-3 text-xs font-extrabold text-slate-800">
-          گاه‌شمار سریع تمام رویدادهای سنتی و رسمی سال در هرمزگان:
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2 text-xs font-extrabold text-slate-800">
+          <span>گاه‌شمار سریع رویدادهای سنتی و رسمی سال در هرمزگان:</span>
+          <span className="text-[11px] font-semibold text-slate-500 tabular-nums">
+            {toPersianDigits(filteredEvents.length)} رویداد فعال
+          </span>
         </div>
-        <div className="flex gap-2.5 overflow-x-auto pb-1.5">
-          {HORMOZGAN_CALENDAR_EVENTS.map((evt) => {
+        <div className="flex gap-2.5 overflow-x-auto pb-2">
+          {filteredEvents.map((evt) => {
             const m = PERSIAN_MONTHS.find((item) => item.id === evt.month);
             const isSelected = evt.id === activeEvent.id;
             return (
               <motion.button
                 key={evt.id}
+                ref={(node) => {
+                  timelineItemRefs.current[evt.id] = node;
+                }}
                 type="button"
-                whileHover={{ y: -3 }}
-                whileTap={{ scale: 0.97 }}
+                whileHover={{ y: -4 }}
+                whileTap={{ scale: 0.96 }}
                 transition={{ type: 'spring', stiffness: 400, damping: 28 }}
                 onClick={() => handleJumpToEvent(evt)}
-                className={`group flex w-44 shrink-0 flex-col overflow-hidden rounded-xl border text-right transition-colors cursor-pointer ${
+                className={`group relative flex w-44 shrink-0 flex-col overflow-hidden rounded-xl border text-right transition-colors cursor-pointer ${
                   isSelected
                     ? 'border-amber-500 ring-2 ring-amber-200 shadow-sm'
                     : 'border-slate-200 hover:border-amber-300'
@@ -471,6 +703,13 @@ export function CultureCalendar({
                 <div className="line-clamp-2 p-2 text-[11px] font-bold leading-snug text-slate-800">
                   {evt.titleFa}
                 </div>
+                {isSelected && (
+                  <motion.span
+                    layoutId="calendar-timeline-bar"
+                    transition={{ type: 'spring', stiffness: 420, damping: 30 }}
+                    className="h-1 w-full bg-amber-500"
+                  />
+                )}
               </motion.button>
             );
           })}

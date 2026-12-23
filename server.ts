@@ -28,17 +28,28 @@ import {
   queryGeoRagWithMapsGrounding,
   reverseGeocodeWithMapsGrounding,
   sendMultiTurnChat,
+  synthesizePersianSpeech,
   synthesizeRouteNarrative,
   transcribeAudioBuffer,
   translateBandariDialect,
   type DialectTranslationDirection,
+  type PersianTtsStyle,
 } from './src/lib/gemini.ts';
 import {
   BANDARI_LEXICON_STATS,
   buildBandariJsonlDataset,
-  retrieveBandariContext,
-  searchBandariLexicon,
 } from './src/data/bandariLexicon.ts';
+import {
+  getBandariDbStats,
+  getDialectLearningFromDb,
+  retrieveBandariDbContext,
+  searchBandariPhrasesDb,
+  searchBandariVocabularyDb,
+} from './src/db/bandariSqlite.ts';
+import {
+  resolveDriverShortcut,
+  type DriverShortcutActionType,
+} from './src/db/driverResources.ts';
 import {
   ALLOWED_ELEVENLABS_MODELS,
   VOICE_ID_PATTERN,
@@ -329,12 +340,76 @@ async function startServer() {
     }
   });
 
+  app.post('/api/tts/persian', async (req, res) => {
+    try {
+      const { text, voice, style, language } = (req.body ?? {}) as Record<string, unknown>;
+      if (typeof text !== 'string' || text.trim().length === 0) {
+        res.status(400).json({ error: 'Text is required for Persian speech synthesis.' });
+        return;
+      }
+
+      const validStyles = new Set<PersianTtsStyle>([
+        'navigation',
+        'instruction',
+        'tour_guide',
+        'dialect_guide',
+      ]);
+      const safeStyle: PersianTtsStyle =
+        typeof style === 'string' && validStyles.has(style as PersianTtsStyle)
+          ? (style as PersianTtsStyle)
+          : 'instruction';
+
+      const result = await synthesizePersianSpeech({
+        text,
+        voice: typeof voice === 'string' ? voice : undefined,
+        style: safeStyle,
+        language: typeof language === 'string' ? language : undefined,
+      });
+
+      res.setHeader('Content-Type', result.mimeType);
+      res.setHeader('Cache-Control', 'no-store');
+      res.setHeader('X-TTS-Engine', result.model);
+      res.setHeader('X-TTS-Voice', result.voice);
+      res.send(result.audioBuffer);
+    } catch (error: unknown) {
+      const explicitStatus = (error as { status?: number })?.status;
+      if (explicitStatus === 400) {
+        res.status(400).json({
+          error: error instanceof Error ? error.message : 'Invalid Persian TTS request.',
+        });
+        return;
+      }
+      const formatted = formatGeminiApiError(error);
+      res.status(formatted.status).json({ error: formatted.message });
+    }
+  });
+
   // =========================================================================
   // Bandar Abbas Dialect Lexicon, RAG Translation & Fine-Tuning JSONL Export
   // =========================================================================
 
   app.get('/api/dialect/stats', (_req, res) => {
-    res.json(BANDARI_LEXICON_STATS);
+    try {
+      res.json(getBandariDbStats());
+    } catch (error) {
+      console.error('SQLite dialect stats error:', error);
+      res.json(BANDARI_LEXICON_STATS);
+    }
+  });
+
+  app.get('/api/dialect/learn', (req, res) => {
+    try {
+      const q = typeof req.query.q === 'string' ? req.query.q : '';
+      const category = typeof req.query.category === 'string' ? req.query.category : '';
+      const dialect = typeof req.query.dialect === 'string' ? req.query.dialect : '';
+      const rawLimit = Number(req.query.limit ?? 30);
+      const limit = Number.isFinite(rawLimit) ? Math.max(6, Math.min(Math.round(rawLimit), 120)) : 30;
+      const bundle = getDialectLearningFromDb({ query: q, category, dialect, limit });
+      res.json(bundle);
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : 'Failed to load SQLite dialect learning resources';
+      res.status(500).json({ error: message });
+    }
   });
 
   app.get('/api/dialect/search', (req, res) => {
@@ -344,11 +419,15 @@ async function startServer() {
     const rawLimit = Number(req.query.limit ?? 60);
     const limit = Number.isFinite(rawLimit) ? Math.max(1, Math.min(Math.round(rawLimit), 500)) : 60;
 
-    const results = searchBandariLexicon({ query: q, category, dialect, limit });
+    const results = searchBandariVocabularyDb({ query: q, category, dialect, limit });
+    const phrases = q.trim().length > 0 ? searchBandariPhrasesDb(q, 5) : [];
+    const stats = getBandariDbStats();
     res.json({
       count: results.length,
-      totalUnique: BANDARI_LEXICON_STATS.uniqueEntriesCount,
+      totalUnique: stats.uniqueEntriesCount,
+      databaseEngine: stats.databaseEngine,
       results,
+      phrases,
     });
   });
 
@@ -366,16 +445,17 @@ async function startServer() {
     const safeDirection: DialectTranslationDirection =
       direction === 'fa_to_bandari' ? 'fa_to_bandari' : 'bandari_to_fa';
     const cleanText = text.trim();
-    const matchedEntries = retrieveBandariContext(cleanText, 12);
+    const matchedEntries = retrieveBandariDbContext(cleanText, 12);
+    const matchedPhrases = searchBandariPhrasesDb(cleanText, 2);
 
     const buildOfflineReply = (notice?: string) => {
-      if (matchedEntries.length === 0) {
+      if (matchedEntries.length === 0 && matchedPhrases.length === 0) {
         return {
           mode: 'offline_lexicon' as const,
           direction: safeDirection,
           matchedEntries: [],
           translation:
-            'این عبارت به‌صورت مستقیم در ۴۱۱ مدخل یکتای واژه‌نامه «سیرگپ.pdf» پیدا نشد. کلیدواژه ساده‌تری مثل یک اسم یا صفت بومی یا فارسی را امتحان کنید.',
+            'این عبارت به‌صورت مستقیم در منابع دیتابیس گویش بندرعباسی یافت نشد. کلیدواژه ساده‌تری مثل یک واژه بومی یا جمله مسیریابی را امتحان کنید.',
           ...(notice ? { notice } : {}),
         };
       }
@@ -385,6 +465,13 @@ async function startServer() {
           ? `• ${entry.shortMeaning} ← ${entry.word} [${entry.pronunciation}] (${entry.dialect} | ${entry.category})`
           : `• ${entry.word} [${entry.pronunciation}] ← ${entry.shortMeaning} (${entry.dialect} | ${entry.category})${entry.description ? ` — ${entry.description}` : ''}`
       );
+      if (matchedPhrases.length > 0) {
+        topLines.push(
+          ...matchedPhrases.map(
+            (p) => `• عبارت کاربردی دیتابیس: «${p.phraseBandari}» ← ${p.phrasePersian}`
+          )
+        );
+      }
       return {
         mode: 'offline_lexicon' as const,
         direction: safeDirection,
@@ -399,7 +486,7 @@ async function startServer() {
     );
     if (!hasGeminiKey) {
       res.json(
-        buildOfflineReply('حالت آفلاین واژه‌نامه فعال است (کلید مدل هوشمند روی سرور تنظیم نشده است).')
+        buildOfflineReply('حالت آفلاین دیتابیس گویش بندرعباسی (SQLite) فعال است.')
       );
       return;
     }
@@ -414,11 +501,11 @@ async function startServer() {
         modelUsed: result.modelUsed,
         direction: safeDirection,
         translation: result.translation || buildOfflineReply().translation,
-        matchedEntries: result.matchedEntries,
+        matchedEntries: result.matchedEntries.length > 0 ? result.matchedEntries : matchedEntries,
       });
     } catch (error: unknown) {
       const formatted = formatGeminiApiError(error);
-      res.json(buildOfflineReply(`پاسخ آفلاین واژه‌نامه نمایش داده شد: ${formatted.message}`));
+      res.json(buildOfflineReply(`پاسخ مستقیم دیتابیس گویش بندرعباسی نمایش داده شد: ${formatted.message}`));
     }
   });
 
@@ -428,6 +515,72 @@ async function startServer() {
     res.setHeader('Content-Disposition', 'attachment; filename="bandari-dialect-training.jsonl"');
     res.setHeader('Cache-Control', 'no-store');
     res.send(jsonl);
+  });
+
+  const VALID_SHORTCUT_ACTIONS = new Set<DriverShortcutActionType>([
+    'nearest_fuel',
+    'emergency',
+    'marine_weather',
+    'nearest_police',
+    'traffic_status',
+    'dialect_phrase',
+    'navigate_target',
+    'custom_speech',
+  ]);
+
+  app.post('/api/driver/shortcut-resolve', async (req, res) => {
+    try {
+      const {
+        actionType,
+        keyword,
+        customResponse,
+        targetQuery,
+        lat,
+        lon,
+        city,
+      } = (req.body ?? {}) as Record<string, unknown>;
+
+      const safeAction: DriverShortcutActionType =
+        typeof actionType === 'string' && VALID_SHORTCUT_ACTIONS.has(actionType as DriverShortcutActionType)
+          ? (actionType as DriverShortcutActionType)
+          : 'custom_speech';
+
+      const safeKeyword =
+        typeof keyword === 'string' && keyword.trim().length > 0
+          ? keyword.trim().slice(0, 80)
+          : 'میانبر صوتی';
+
+      let userRecords: GeoRecord[] | undefined;
+      const authHeader = req.headers.authorization;
+      if (authHeader && authHeader.startsWith('Bearer ')) {
+        try {
+          const token = authHeader.slice(7).trim();
+          const decoded = await adminAuth.verifyIdToken(token);
+          if (decoded.email_verified && decoded.email) {
+            const dbUser = await getOrCreateUser(decoded.uid, decoded.email);
+            userRecords = await listGeoRecordsForUser(dbUser.id);
+          }
+        } catch {
+          // Proceed cleanly with province public datasets if token is invalid or unavailable
+        }
+      }
+
+      const resolved = resolveDriverShortcut({
+        actionType: safeAction,
+        keyword: safeKeyword,
+        customResponse: typeof customResponse === 'string' ? customResponse.slice(0, 320) : undefined,
+        targetQuery: typeof targetQuery === 'string' ? targetQuery.slice(0, 120) : undefined,
+        lat: typeof lat === 'number' && Number.isFinite(lat) ? lat : undefined,
+        lon: typeof lon === 'number' && Number.isFinite(lon) ? lon : undefined,
+        city: typeof city === 'string' ? city.slice(0, 60) : undefined,
+        userRecords,
+      });
+
+      res.json(resolved);
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : 'Failed to resolve driver voice shortcut';
+      res.status(500).json({ error: message });
+    }
   });
 
   app.post('/api/local-knowledge/answer', async (req, res) => {
@@ -872,10 +1025,19 @@ async function startServer() {
           next();
           return;
         }
-        const patched = result.code.replace(
-          'transport.connect(createHMRHandler(handleMessage));',
-          '/* HMR WebSocket disabled in preview middlewareMode */'
-        );
+        const patched = result.code
+          .replace(
+            'transport.connect(createHMRHandler(handleMessage));',
+            '/* HMR WebSocket disabled in preview middlewareMode */'
+          )
+          .replace(
+            'else throw new SendBeforeConnectError("send was called before connect");',
+            'else return;'
+          )
+          .replace(
+            'else throw new SendBeforeConnectError("invoke was called before connect");',
+            'else return undefined;'
+          );
         res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
         res.setHeader('Cache-Control', 'no-cache');
         res.send(patched);

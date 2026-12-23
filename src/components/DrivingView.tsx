@@ -3,9 +3,11 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { useState } from 'react';
-import { Navigation, Compass, Wrench, Fuel, ShieldAlert, PhoneCall, Volume2, MapPin, CheckCircle2 } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Navigation, Compass, Wrench, Fuel, ShieldAlert, Volume2, Square } from 'lucide-react';
 import type { GeoRecord, ComputedRoutePlan } from '../types/geo';
+import { speakPersianFluently, stopPersianSpeech } from '../utils/persianSpeech';
+import { DriverVoiceShortcutsPanel } from './DriverVoiceShortcutsPanel';
 
 interface DrivingViewProps {
   records: GeoRecord[];
@@ -24,13 +26,24 @@ export function DrivingView({ records, activeRoute, onSelectRouteDestination }: 
     { id: 'police', name: 'پلیس راه و راهنمایی و رانندگی', icon: Compass, count: 12 },
   ];
 
+  const [isSpeaking, setIsSpeaking] = useState(false);
+
+  useEffect(() => {
+    return () => {
+      stopPersianSpeech();
+    };
+  }, []);
+
   const handleSpeak = (text: string) => {
     setVoiceSpoken(text);
-    if ('speechSynthesis' in window) {
-      const utterance = new SpeechSynthesisUtterance(text);
-      utterance.lang = 'fa-IR';
-      window.speechSynthesis.speak(utterance);
-    }
+    void speakPersianFluently(text, {
+      style: 'navigation',
+      language: 'fa-IR',
+      rate: 0.96,
+      onStart: () => setIsSpeaking(true),
+      onEnd: () => setIsSpeaking(false),
+      onError: () => setIsSpeaking(false),
+    });
   };
 
   return (
@@ -61,11 +74,61 @@ export function DrivingView({ records, activeRoute, onSelectRouteDestination }: 
       </div>
 
       {voiceSpoken && (
-        <div className="bg-teal-50 border border-teal-200 text-teal-900 px-4 py-3 rounded-xl text-xs flex items-center justify-between">
-          <span>{voiceSpoken}</span>
-          <button type="button" onClick={() => setVoiceSpoken(null)} className="text-teal-700 font-bold hover:underline">بستن</button>
+        <div className="bg-teal-50 border border-teal-200 text-teal-900 px-4 py-3 rounded-xl text-xs flex items-center justify-between gap-3">
+          <span className="leading-relaxed">{voiceSpoken}</span>
+          <div className="flex items-center gap-2 shrink-0">
+            {isSpeaking && (
+              <button
+                type="button"
+                onClick={() => {
+                  stopPersianSpeech();
+                  setIsSpeaking(false);
+                }}
+                className="inline-flex items-center gap-1 text-rose-700 font-bold hover:underline cursor-pointer"
+              >
+                <Square className="w-3 h-3 fill-current" />
+                توقف
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => {
+                stopPersianSpeech();
+                setIsSpeaking(false);
+                setVoiceSpoken(null);
+              }}
+              className="text-teal-700 font-bold hover:underline cursor-pointer"
+            >
+              بستن
+            </button>
+          </div>
         </div>
       )}
+
+      {/* Driver Voice Shortcuts System */}
+      <DriverVoiceShortcutsPanel
+        onSpokenOutput={(text) => setVoiceSpoken(text)}
+        onSelectTarget={(target) => {
+          const matchedRecord = records.find(
+            (r) => r.name.includes(target.name) || target.name.includes(r.name)
+          );
+          const destination: GeoRecord = matchedRecord ?? {
+            id: Date.now(),
+            sourceId: `driver-shortcut-${Date.now()}`,
+            tableName: 'pois',
+            name: target.name,
+            address: target.city,
+            description: `مقصد انتخاب‌شده از میانبر صوتی رانندگان (${target.city})`,
+            lat: target.lat,
+            lon: target.lon,
+            city: target.city,
+            status: 'enriched',
+            mapsUri: '',
+          };
+          onSelectRouteDestination(destination);
+          handleSpeak(`مقصد ناوبری به ${destination.name} تنظیم شد.`);
+        }}
+      />
 
       {/* Active Route Status Card */}
       {activeRoute ? (

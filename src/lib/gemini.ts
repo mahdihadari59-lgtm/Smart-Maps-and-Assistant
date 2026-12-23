@@ -100,6 +100,31 @@ function getGeminiClient(timeoutMs = 10000): GoogleGenAI {
   });
 }
 
+// Dedicated module-scope v1beta client for TTS & speech models (SDK >= 3.0.0 defaults to v1).
+let cachedAudioAi: GoogleGenAI | null = null;
+let cachedAudioAiKey: string | null = null;
+
+function getAudioAiClient(): GoogleGenAI {
+  const apiKey = process.env.GEMINI_API_KEY;
+  if (!apiKey) {
+    throw new Error('GEMINI_API_KEY is not configured in environment variables.');
+  }
+  if (!cachedAudioAi || cachedAudioAiKey !== apiKey) {
+    cachedAudioAi = new GoogleGenAI({
+      apiKey,
+      apiVersion: 'v1beta',
+      httpOptions: {
+        timeout: 20000,
+        headers: {
+          'User-Agent': 'aistudio-build',
+        },
+      },
+    });
+    cachedAudioAiKey = apiKey;
+  }
+  return cachedAudioAi;
+}
+
 interface RawGroundingChunk {
   maps?: {
     uri?: string;
@@ -500,6 +525,97 @@ export async function transcribeAudioBuffer(
   return (response.text ?? '').trim();
 }
 
+export type PersianTtsStyle = 'navigation' | 'instruction' | 'tour_guide' | 'dialect_guide';
+
+const PERSIAN_TTS_STYLE_PROMPTS: Record<PersianTtsStyle, string> = {
+  navigation:
+    'Warm, calm, ultra-clear native Iranian Persian navigation guide. Read directions smoothly with natural conversational rhythm, crisp pronunciation of Hormozgan city and street names, short natural pauses at commas, and reassuring even pacing. Never sound robotic or rushed.',
+  instruction:
+    'Fluent, articulate, natural native Iranian Persian voice assistant. Speak with smooth connected phrasing, gentle intonation, clear diction on every syllable, and brief natural breathing pauses between clauses and sentences. Avoid clipped or monotone delivery.',
+  tour_guide:
+    'Expressive, engaging, culturally knowledgeable Iranian Persian documentary narrator and tour guide. Read with warmth, fluid melody, graceful pacing, and authentic pronunciation of Persian Gulf, Qeshm, Hormuz, and Bandar Abbas heritage names.',
+  dialect_guide:
+    'Friendly, clear native Iranian Persian language teacher specializing in Bandar Abbas dialect. Pronounce Persian explanations fluently and articulate local Bandari terms slowly and distinctly so listeners easily catch every vowel and consonant.',
+};
+
+export const MAX_PERSIAN_TTS_CHARS = 1800;
+
+export async function synthesizePersianSpeech(params: {
+  text: string;
+  voice?: string;
+  style?: PersianTtsStyle;
+  language?: string;
+}): Promise<{ audioBuffer: Buffer; mimeType: string; voice: ValidVoiceName; model: string }> {
+  const voiceCfg = getVoiceRuntimeConfig();
+  const cleanText = params.text.trim();
+  if (!cleanText || cleanText.length > MAX_PERSIAN_TTS_CHARS) {
+    throw Object.assign(
+      new Error(`Text must be between 1 and ${MAX_PERSIAN_TTS_CHARS} characters.`),
+      { status: 400 }
+    );
+  }
+
+  const requestedVoice = (params.voice ?? voiceCfg.defaultVoice).trim();
+  const voice: ValidVoiceName = VALID_VOICES.has(requestedVoice)
+    ? (requestedVoice as ValidVoiceName)
+    : voiceCfg.defaultVoice;
+
+  const requestedLang = (params.language ?? voiceCfg.systemLanguage).trim();
+  const language = (ALLOWED_VOICE_LANGUAGES as readonly string[]).includes(requestedLang)
+    ? requestedLang
+    : 'fa-IR';
+
+  const styleKey: PersianTtsStyle =
+    params.style && params.style in PERSIAN_TTS_STYLE_PROMPTS ? params.style : 'instruction';
+  const stylePrompt = language.startsWith('fa')
+    ? PERSIAN_TTS_STYLE_PROMPTS[styleKey]
+    : 'Clear, warm, natural, well-paced spoken narrator with smooth phrasing and natural pauses.';
+
+  const audioAi = getAudioAiClient();
+  const interaction = await Promise.race([
+    audioAi.interactions.create({
+      model: 'gemini-3.8-flash-lite-tts',
+      input: [
+        {
+          type: 'text',
+          text: cleanText,
+          annotations: [
+            {
+              type: 'speech_metadata',
+              style: stylePrompt,
+            },
+          ],
+        },
+      ],
+      response_format: { type: 'audio' },
+      generation_config: {
+        speech_config: [
+          {
+            language,
+            voice,
+          },
+        ],
+      },
+      store: false,
+    }),
+    new Promise<never>((_, reject) =>
+      setTimeout(() => reject(new Error('Persian TTS synthesis timed out')), 18000)
+    ),
+  ]);
+
+  const audio = interaction.output_audio;
+  if (!audio?.data) {
+    throw new Error('Gemini TTS returned no audio payload.');
+  }
+
+  return {
+    audioBuffer: Buffer.from(audio.data, 'base64'),
+    mimeType: audio.mime_type || 'audio/wav',
+    voice,
+    model: 'gemini-3.8-flash-lite-tts',
+  };
+}
+
 export function attachLiveVoiceWebSocket(httpServer: HttpServer) {
   const startupCfg = getVoiceRuntimeConfig();
   const wss = new WebSocketServer({ server: httpServer, path: startupCfg.wsPath });
@@ -545,7 +661,9 @@ export function attachLiveVoiceWebSocket(httpServer: HttpServer) {
           systemInstruction: [
             'You are the Hormozgan Geo Live Voice Assistant & Bandar Abbas Dialect Guide.',
             `Preferred default locale: ${voiceCfg.systemLanguage}.`,
-            'Help the user explore Hormozgan Province places, markets, schools, routes, and authentic Bandari dialect vocabulary in concise, helpful spoken responses (Persian or English).',
+            'When speaking Persian, use smooth, natural, idiomatic spoken Iranian Persian (فارسی روان و صمیمی) with calm pacing, clear articulation, and natural short pauses between phrases.',
+            'Pronounce numbers, distances, and units naturally in Persian (for example say «کیلومتر بر ساعت» instead of «km/h» and «جی‌پی‌اس» instead of «GPS»). Never read Markdown symbols, emojis, bullet points, or raw coordinates aloud.',
+            'Pronounce Hormozgan place names and Bandari dialect terms accurately and gently. Keep spoken instructions concise, helpful, and easy to follow while driving or exploring.',
             `Grounded Bandari lexicon available: ${BANDARI_LEXICON_STATS.uniqueEntriesCount} unique entries from ${BANDARI_LEXICON_STATS.sourceFile} (vocabulary only; do not invent proverbs or poems).`,
             voiceDialectBlock ? `Relevant Bandari terms:\n${voiceDialectBlock}` : '',
             contextParam ? `Current dataset summary: ${contextParam.slice(0, 800)}` : '',

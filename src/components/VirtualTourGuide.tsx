@@ -21,6 +21,7 @@ import {
   type QuickTopicKey,
   type VirtualTourScene,
 } from '../data/hormozganVirtualTour';
+import { normalizePersianForSpeech } from '../utils/persianSpeech';
 
 export interface GuideNarrationRequest {
   id: number;
@@ -138,10 +139,11 @@ export function VirtualTourGuide({
   const speakWithBrowser = useCallback(
     (text: string) => {
       if (!speechSupported) return;
+      const normalized = normalizePersianForSpeech(text, langMeta.bcp47);
       window.speechSynthesis.cancel();
-      const utterance = new SpeechSynthesisUtterance(text);
+      const utterance = new SpeechSynthesisUtterance(normalized);
       utterance.lang = langMeta.bcp47;
-      utterance.rate = rate;
+      utterance.rate = langMeta.bcp47.startsWith('fa') ? Math.max(0.75, rate * 0.94) : rate;
       if (matchingVoice) {
         utterance.voice = matchingVoice;
       }
@@ -171,50 +173,54 @@ export function VirtualTourGuide({
       setTranscriptText(text);
       stopSpeech();
 
-      if (useElevenLabs && elevenAvailable) {
-        setIsLoadingAudio(true);
-        fetch('/api/tts/elevenlabs', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ text }),
-        })
-          .then(async (res) => {
-            if (!res.ok) throw new Error('ElevenLabs synthesis failed');
-            return await res.blob();
-          })
-          .then(async (blob) => {
-            const url = URL.createObjectURL(blob);
-            audioUrlRef.current = url;
-            const audio = new Audio(url);
-            audio.playbackRate = rate;
-            audioRef.current = audio;
-            audio.onended = () => {
-              setIsSpeaking(false);
-              setIsPaused(false);
-              if (audioUrlRef.current) {
-                URL.revokeObjectURL(audioUrlRef.current);
-                audioUrlRef.current = null;
-              }
-            };
-            audio.onerror = () => {
-              setIsSpeaking(false);
-              setIsPaused(false);
-            };
-            setIsLoadingAudio(false);
-            setIsSpeaking(true);
-            setIsPaused(false);
-            await audio.play();
-          })
-          .catch(() => {
-            setIsLoadingAudio(false);
-            speakWithBrowser(text);
-          });
-        return;
-      }
+      const normalized = normalizePersianForSpeech(text, langMeta.bcp47);
+      const endpoint =
+        useElevenLabs && elevenAvailable ? '/api/tts/elevenlabs' : '/api/tts/persian';
+      const payload =
+        endpoint === '/api/tts/elevenlabs'
+          ? { text: normalized }
+          : { text: normalized, style: 'tour_guide', language: langMeta.bcp47 };
 
-      speakWithBrowser(text);
+      setIsLoadingAudio(true);
+      fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      })
+        .then(async (res) => {
+          if (!res.ok) throw new Error('TTS synthesis failed');
+          return await res.blob();
+        })
+        .then(async (blob) => {
+          if (blob.size < 256) throw new Error('Empty audio payload');
+          const url = URL.createObjectURL(blob);
+          audioUrlRef.current = url;
+          const audio = new Audio(url);
+          audio.playbackRate = rate;
+          audioRef.current = audio;
+          audio.onended = () => {
+            setIsSpeaking(false);
+            setIsPaused(false);
+            if (audioUrlRef.current) {
+              URL.revokeObjectURL(audioUrlRef.current);
+              audioUrlRef.current = null;
+            }
+          };
+          audio.onerror = () => {
+            setIsSpeaking(false);
+            setIsPaused(false);
+          };
+          setIsLoadingAudio(false);
+          setIsSpeaking(true);
+          setIsPaused(false);
+          await audio.play();
+        })
+        .catch(() => {
+          setIsLoadingAudio(false);
+          speakWithBrowser(normalized);
+        });
     },
-    [elevenAvailable, rate, speakWithBrowser, stopSpeech, useElevenLabs]
+    [elevenAvailable, langMeta.bcp47, rate, speakWithBrowser, stopSpeech, useElevenLabs]
   );
 
   // Stop speech when unmounting

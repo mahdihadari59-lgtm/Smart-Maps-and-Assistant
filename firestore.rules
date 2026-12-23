@@ -177,6 +177,87 @@ service cloud.firestore {
         && data.createdAt == request.time;
     }
 
+    function isValidDriverVoiceShortcutShape(data) {
+      return data.ownerId is string && isValidId(data.ownerId)
+        && data.keyword is string && data.keyword.size() >= 2 && data.keyword.size() <= 80
+        && data.aliasesText is string && data.aliasesText.size() <= 300
+        && data.actionType in [
+          'nearest_fuel', 'emergency', 'marine_weather', 'nearest_police',
+          'traffic_status', 'dialect_phrase', 'navigate_target', 'custom_speech'
+        ]
+        && data.targetQuery is string && data.targetQuery.size() <= 120
+        && data.customResponse is string && data.customResponse.size() <= 320
+        && data.enabled is bool
+        && data.isPreset is bool
+        && data.usageCount is int && data.usageCount >= 0 && data.usageCount <= 1000000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidDriverVoiceShortcutCreate(data) {
+      return data.keys().hasAll([
+          'ownerId', 'keyword', 'aliasesText', 'actionType', 'targetQuery',
+          'customResponse', 'enabled', 'isPreset', 'usageCount', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'keyword', 'aliasesText', 'actionType', 'targetQuery',
+          'customResponse', 'enabled', 'isPreset', 'usageCount', 'createdAt', 'updatedAt'
+        ])
+        && isValidDriverVoiceShortcutShape(data)
+        && data.ownerId == request.auth.uid
+        && data.usageCount == 0
+        && data.createdAt == request.time
+        && data.updatedAt == request.time;
+    }
+
+    function isValidDriverVoiceShortcutUpdate(data) {
+      return data.keys().hasAll([
+          'ownerId', 'keyword', 'aliasesText', 'actionType', 'targetQuery',
+          'customResponse', 'enabled', 'isPreset', 'usageCount', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'keyword', 'aliasesText', 'actionType', 'targetQuery',
+          'customResponse', 'enabled', 'isPreset', 'usageCount', 'createdAt', 'updatedAt'
+        ])
+        && isValidDriverVoiceShortcutShape(data)
+        && data.ownerId == existing().ownerId
+        && data.createdAt == existing().createdAt
+        && data.updatedAt == request.time;
+    }
+
+    function isValidDialectProgressShape(data) {
+      return data.ownerId is string && isValidId(data.ownerId)
+        && data.masteredCount is int && data.masteredCount >= 0 && data.masteredCount <= 2000
+        && data.quizCorrect is int && data.quizCorrect >= 0 && data.quizCorrect <= 10000
+        && data.quizAttempts is int && data.quizAttempts >= 0 && data.quizAttempts <= 20000
+        && data.lastCategory is string && data.lastCategory.size() <= 80
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidDialectProgressCreate(data) {
+      return data.keys().hasAll([
+          'ownerId', 'masteredCount', 'quizCorrect', 'quizAttempts', 'lastCategory', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'masteredCount', 'quizCorrect', 'quizAttempts', 'lastCategory', 'updatedAt'
+        ])
+        && isValidDialectProgressShape(data)
+        && data.ownerId == request.auth.uid
+        && data.updatedAt == request.time;
+    }
+
+    function isValidDialectProgressUpdate(data) {
+      return data.keys().hasAll([
+          'ownerId', 'masteredCount', 'quizCorrect', 'quizAttempts', 'lastCategory', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'masteredCount', 'quizCorrect', 'quizAttempts', 'lastCategory', 'updatedAt'
+        ])
+        && isValidDialectProgressShape(data)
+        && data.ownerId == existing().ownerId
+        && data.updatedAt == request.time;
+    }
+
     // Connection check endpoint (read-only ping)
     match /test/connection {
       allow get: if true;
@@ -320,6 +401,66 @@ service cloud.firestore {
           && getAfter(/databases/$(database)/documents/voice_reports/$(voiceId)).data.confirmations
              == get(/databases/$(database)/documents/voice_reports/$(voiceId)).data.confirmations + 1;
       }
+    }
+
+    match /driver_voice_shortcuts/{shortcutId} {
+      allow get: if isValidId(shortcutId)
+        && isSignedIn()
+        && existing().ownerId == request.auth.uid;
+
+      allow list: if isSignedIn()
+        && existing().ownerId == request.auth.uid;
+
+      allow create: if isVerifiedUser()
+        && isValidId(shortcutId)
+        && isValidDriverVoiceShortcutCreate(incoming());
+
+      allow update: if isVerifiedUser()
+        && isValidId(shortcutId)
+        && existing().ownerId == request.auth.uid
+        && isValidDriverVoiceShortcutUpdate(incoming())
+        && (
+          (
+            incoming().usageCount == existing().usageCount
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'keyword', 'aliasesText', 'actionType', 'targetQuery', 'customResponse', 'enabled', 'updatedAt'
+            ])
+          ) ||
+          (
+            incoming().usageCount == existing().usageCount + 1
+            && incoming().diff(existing()).affectedKeys().hasOnly(['usageCount', 'updatedAt'])
+          )
+        );
+
+      allow delete: if isVerifiedUser()
+        && isValidId(shortcutId)
+        && existing().ownerId == request.auth.uid;
+    }
+
+    match /dialect_learning_progress/{userId} {
+      allow get: if isValidId(userId)
+        && isSignedIn()
+        && userId == request.auth.uid
+        && existing().ownerId == request.auth.uid;
+
+      allow create: if isVerifiedUser()
+        && isValidId(userId)
+        && userId == request.auth.uid
+        && isValidDialectProgressCreate(incoming());
+
+      allow update: if isVerifiedUser()
+        && isValidId(userId)
+        && userId == request.auth.uid
+        && existing().ownerId == request.auth.uid
+        && isValidDialectProgressUpdate(incoming())
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'masteredCount', 'quizCorrect', 'quizAttempts', 'lastCategory', 'updatedAt'
+        ]);
+
+      allow delete: if isVerifiedUser()
+        && isValidId(userId)
+        && userId == request.auth.uid
+        && existing().ownerId == request.auth.uid;
     }
   }
 }

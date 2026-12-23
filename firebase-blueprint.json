@@ -319,6 +319,138 @@
         }
       },
       "required": ["voiceId", "userId", "createdAt"]
+    },
+    "DriverVoiceShortcut": {
+      "title": "DriverVoiceShortcut",
+      "description": "User-defined or customized driver voice keyword shortcut synced across sessions.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the shortcut owner."
+        },
+        "keyword": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80,
+          "description": "Primary voice trigger phrase (e.g. پمپ بنزین نزدیک، اورژانس، هواشناسی دریا)."
+        },
+        "aliasesText": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 300,
+          "description": "Comma-separated alternative spoken keywords."
+        },
+        "actionType": {
+          "type": "string",
+          "enum": [
+            "nearest_fuel",
+            "emergency",
+            "marine_weather",
+            "nearest_police",
+            "traffic_status",
+            "dialect_phrase",
+            "navigate_target",
+            "custom_speech"
+          ],
+          "description": "Grounded voice action resolved when the keyword is heard or tapped."
+        },
+        "targetQuery": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 120,
+          "description": "Optional place or Bandari phrase filter."
+        },
+        "customResponse": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 320,
+          "description": "Optional custom Persian voice response spoken to the driver."
+        },
+        "enabled": {
+          "type": "boolean",
+          "description": "Whether the voice trigger is currently active."
+        },
+        "isPreset": {
+          "type": "boolean",
+          "description": "Whether this shortcut overrides a default Hormozgan driver preset."
+        },
+        "usageCount": {
+          "type": "integer",
+          "description": "Number of times this voice shortcut has been triggered."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last-updated timestamp."
+        }
+      },
+      "required": [
+        "ownerId",
+        "keyword",
+        "aliasesText",
+        "actionType",
+        "targetQuery",
+        "customResponse",
+        "enabled",
+        "isPreset",
+        "usageCount",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "DialectLearningProgress": {
+      "title": "DialectLearningProgress",
+      "description": "Per-user learning statistics for SQLite-backed Bandar Abbas dialect lessons and quizzes.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID matching document ID."
+        },
+        "masteredCount": {
+          "type": "integer",
+          "description": "Total SQLite dialect cards practiced/mastered."
+        },
+        "quizCorrect": {
+          "type": "integer",
+          "description": "Correct quiz answers."
+        },
+        "quizAttempts": {
+          "type": "integer",
+          "description": "Total quiz attempts."
+        },
+        "lastCategory": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 80,
+          "description": "Last practiced dialect category."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last-updated timestamp."
+        }
+      },
+      "required": [
+        "ownerId",
+        "masteredCount",
+        "quizCorrect",
+        "quizAttempts",
+        "lastCategory",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -341,6 +473,14 @@
     "/voice_reports/{voiceId}/confirmations/{userId}": {
       "schema": { "$ref": "#/entities/VoiceConfirmation" },
       "description": "Atomic per-user confirmation markers for voice reports."
+    },
+    "/driver_voice_shortcuts/{shortcutId}": {
+      "schema": { "$ref": "#/entities/DriverVoiceShortcut" },
+      "description": "Private per-driver voice shortcut keywords and actions."
+    },
+    "/dialect_learning_progress/{userId}": {
+      "schema": { "$ref": "#/entities/DialectLearningProgress" },
+      "description": "Private per-user Bandar Abbas dialect DB study progress."
     }
   }
 }

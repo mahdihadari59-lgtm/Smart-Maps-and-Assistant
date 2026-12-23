@@ -4,10 +4,13 @@
  */
 
 import { useMemo, useState } from 'react';
+import { speakPersianFluently } from '../utils/persianSpeech';
 import {
   ArrowLeftRight,
   BookOpen,
+  Database,
   Download,
+  GraduationCap,
   Languages,
   Loader2,
   Sparkles,
@@ -19,8 +22,10 @@ import {
   retrieveBandariContext,
   type BandariLexiconEntry,
 } from '../data/bandariLexicon';
+import { DialectDbLearningPanel } from './DialectDbLearningPanel';
 
 type TranslationDirection = 'bandari_to_fa' | 'fa_to_bandari';
+type TranslatorSectionMode = 'translator' | 'db_learning';
 
 const SAMPLE_BANDARI = ['دورونی', 'کنجل', 'سوراغ', 'لنج', 'لوار', 'گپ', 'بایی', 'مهیاوه'];
 const SAMPLE_PERSIAN = ['قایق کوچک', 'آفتاب‌گردان', 'خرما', 'عروس دریایی', 'باد شمال', 'پدربزرگ'];
@@ -31,6 +36,7 @@ function toPersianDigits(value: number | string): string {
 }
 
 export function TranslatorView() {
+  const [sectionMode, setSectionMode] = useState<TranslatorSectionMode>('translator');
   const [inputText, setInputText] = useState('');
   const [direction, setDirection] = useState<TranslationDirection>('bandari_to_fa');
   const [isTranslating, setIsTranslating] = useState(false);
@@ -160,7 +166,41 @@ export function TranslatorView() {
             </button>
           </div>
         </div>
+
+        {/* Mode Switcher: Translator vs SQLite DB Dialect Learning */}
+        <div className="flex flex-wrap items-center gap-2 border-t border-slate-100 pt-3">
+          <button
+            type="button"
+            onClick={() => setSectionMode('translator')}
+            className={`inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold transition cursor-pointer ${
+              sectionMode === 'translator'
+                ? 'bg-indigo-700 text-white shadow-xs'
+                : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+            }`}
+          >
+            <Languages className="h-3.5 w-3.5" />
+            مترجم هوشمند گویش بندری
+          </button>
+          <button
+            type="button"
+            onClick={() => setSectionMode('db_learning')}
+            className={`inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold transition cursor-pointer ${
+              sectionMode === 'db_learning'
+                ? 'bg-teal-700 text-white shadow-xs'
+                : 'bg-teal-50 text-teal-900 border border-teal-200 hover:bg-teal-100'
+            }`}
+          >
+            <Database className="h-3.5 w-3.5" />
+            یادگیری گویش بندرعباسی از منابع دیتابیس
+            <GraduationCap className="h-3.5 w-3.5" />
+          </button>
+        </div>
       </div>
+
+      {sectionMode === 'db_learning' ? (
+        <DialectDbLearningPanel />
+      ) : (
+        <>
 
       {/* Direction Switcher */}
       <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-slate-200 bg-white p-3">
@@ -324,14 +364,13 @@ export function TranslatorView() {
             <button
               type="button"
               onClick={() => {
-                if ('speechSynthesis' in window && inputText.trim()) {
-                  window.speechSynthesis.cancel();
-                  const u = new SpeechSynthesisUtterance(
-                    aiTranslation ? aiTranslation.replace(/[•←]/g, ' ') : inputText
-                  );
-                  u.lang = 'fa-IR';
-                  window.speechSynthesis.speak(u);
-                }
+                const spokenText = (aiTranslation || inputText).trim();
+                if (!spokenText) return;
+                void speakPersianFluently(spokenText, {
+                  style: 'dialect_guide',
+                  language: 'fa-IR',
+                  rate: 0.92,
+                });
               }}
               className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-700 px-3 py-1.5 text-xs font-bold text-white transition hover:bg-indigo-800 cursor-pointer"
             >
@@ -383,6 +422,8 @@ export function TranslatorView() {
             ))}
           </div>
         </section>
+      )}
+        </>
       )}
     </div>
   );

@@ -4,6 +4,7 @@
  */
 
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
+import { speakPersianFluently } from '../utils/persianSpeech';
 import {
   AudioLines,
   Check,
@@ -24,7 +25,15 @@ import {
   Waves,
 } from 'lucide-react';
 import { GeminiChatPanel } from './GeminiChatPanel.tsx';
+import { DriverVoiceShortcutsPanel } from './DriverVoiceShortcutsPanel.tsx';
+import { auth } from '../lib/firebase.ts';
+import {
+  executeDriverShortcut,
+  matchDriverShortcut,
+  subscribeDriverShortcuts,
+} from '../lib/driverShortcuts.ts';
 import type { ChatMessage, ComputedRoutePlan, GeoRecord } from '../types/geo.ts';
+import type { DriverVoiceShortcut } from '../types/voiceShortcut.ts';
 
 interface VoiceStudioViewProps {
   records: GeoRecord[];
@@ -180,6 +189,23 @@ export function VoiceStudioView({
   // Web Speech API Live Recognition State & Regional Dialects
   const [isWebSpeechRecognizing, setIsWebSpeechRecognizing] = useState(false);
   const [selectedDialect, setSelectedDialect] = useState<string>('fa-IR');
+  const [autoExecuteDriverShortcut, setAutoExecuteDriverShortcut] = useState(true);
+  const [verifiedUid, setVerifiedUid] = useState<string | null>(
+    auth.currentUser?.emailVerified ? auth.currentUser.uid : null
+  );
+  const [driverShortcuts, setDriverShortcuts] = useState<DriverVoiceShortcut[]>([]);
+
+  useEffect(() => {
+    const unsub = auth.onAuthStateChanged((user) => {
+      setVerifiedUid(user?.emailVerified ? user.uid : null);
+    });
+    return () => unsub();
+  }, []);
+
+  useEffect(() => {
+    const unsub = subscribeDriverShortcuts(verifiedUid, setDriverShortcuts);
+    return () => unsub();
+  }, [verifiedUid]);
 
   const toggleWebSpeechRecognition = () => {
     const SpeechRecognitionAPI = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
@@ -198,6 +224,7 @@ export function VoiceStudioView({
       recognition.lang = selectedDialect.startsWith('fa') ? 'fa-IR' : selectedDialect;
       recognition.interimResults = true;
       recognition.maxAlternatives = 1;
+      let latestFinal = '';
 
       recognition.onstart = () => {
         setIsWebSpeechRecognizing(true);
@@ -211,6 +238,7 @@ export function VoiceStudioView({
           const transcript = event.results[i][0].transcript;
           if (event.results[i].isFinal) {
             final += transcript;
+            latestFinal += ` ${transcript}`;
           } else {
             interim += transcript;
           }
@@ -226,6 +254,24 @@ export function VoiceStudioView({
 
       recognition.onend = () => {
         setIsWebSpeechRecognizing(false);
+        const clean = latestFinal.trim();
+        if (clean && autoExecuteDriverShortcut) {
+          const matched = matchDriverShortcut(clean, driverShortcuts);
+          if (matched) {
+            void executeDriverShortcut({ shortcut: matched.shortcut }).then((res) => {
+              setSpeechDebugLog(`میانبر «${matched.shortcut.keyword}»: ${res.spokenText}`);
+              void speakPersianFluently(res.spokenText, {
+                voice,
+                style: 'navigation',
+                language: 'fa-IR',
+                rate: speechRate,
+                pitch: speechPitch,
+                volume: voiceVolume / 100,
+                preferredBrowserVoiceUri: selectedVoiceUri || undefined,
+              });
+            });
+          }
+        }
       };
 
       recognition.start();
@@ -796,35 +842,33 @@ export function VoiceStudioView({
                 <button
                   type="button"
                   onClick={() => {
-                    const text = 'تست دیباگ Web Speech API؛ سامانه صوتی هرمزگان آماده و بلندگوها فعال هستند.';
-                    if (!('speechSynthesis' in window)) {
-                      setSpeechDebugLog('خطا: مرورگر شما از Web Speech API پشتیبانی نمی‌کند.');
-                      return;
-                    }
-                    try {
-                      window.speechSynthesis.resume();
-                      window.speechSynthesis.cancel();
-                      const ut = new SpeechSynthesisUtterance(text);
-                      ut.lang = 'fa-IR';
-                      ut.rate = speechRate;
-                      ut.pitch = speechPitch;
-                      ut.volume = voiceVolume / 100;
-                      if (selectedVoiceUri) {
-                        const found = availableVoices.find(v => v.voiceURI === selectedVoiceUri);
-                        if (found) ut.voice = found;
-                      }
-                      ut.onstart = () => setSpeechDebugLog('وضعیت: در حال پخش صوتی موفق در بلندگو...');
-                      ut.onend = () => setSpeechDebugLog('وضعیت: پخش صوتی با موفقیت پایان یافت.');
-                      ut.onerror = (e) => setSpeechDebugLog(`خطای سنتز صوتی: ${e.error}`);
-                      window.speechSynthesis.speak(ut);
-                      setSpeechDebugLog('وضعیت: دستور صوتی به صف ارسال شد.');
-                    } catch (err: unknown) {
-                      setSpeechDebugLog(`خطا در اجرای تست صوتی: ${err instanceof Error ? err.message : String(err)}`);
-                    }
+                    const text =
+                      'سلام و خوش آمدید. دستیار صوتی هرمزگان هوشمند با لحن فارسی روان آماده خواندن راهنمای مسیر و اطلاعات بومی است.';
+                    setSpeechDebugLog('وضعیت: در حال آماده‌سازی گفتار فارسی روان...');
+                    void speakPersianFluently(text, {
+                      voice,
+                      style: 'instruction',
+                      language: 'fa-IR',
+                      rate: speechRate,
+                      pitch: speechPitch,
+                      volume: voiceVolume / 100,
+                      preferredBrowserVoiceUri: selectedVoiceUri || undefined,
+                      onStart: (engine) => {
+                        const label =
+                          engine === 'gemini-tts'
+                            ? 'صدای فارسی روان Gemini'
+                            : engine === 'elevenlabs'
+                              ? 'صدای ElevenLabs'
+                              : 'صدای فارسی مرورگر';
+                        setSpeechDebugLog(`وضعیت: در حال پخش با ${label}...`);
+                      },
+                      onEnd: () => setSpeechDebugLog('وضعیت: پخش صوتی روان با موفقیت پایان یافت.'),
+                      onError: (msg) => setSpeechDebugLog(msg),
+                    });
                   }}
                   className="flex-1 py-2.5 bg-teal-700 hover:bg-teal-800 text-white rounded-xl text-xs font-bold transition shadow-sm cursor-pointer"
                 >
-                  🩺 تست فوری و دیباگ Web Speech API
+                  🔊 تست گفتار فارسی روان و بلندگو
                 </button>
               </div>
               <div className="bg-slate-900 text-teal-300 font-mono text-[11px] p-2.5 rounded-xl border border-slate-800 truncate">
@@ -1043,6 +1087,16 @@ export function VoiceStudioView({
                   className="sr-only"
                 />
               </label>
+
+              <label className="inline-flex items-center gap-1.5 px-3 py-2 text-[11px] font-bold text-teal-900 bg-teal-50 border border-teal-200 rounded-xl cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={autoExecuteDriverShortcut}
+                  onChange={(e) => setAutoExecuteDriverShortcut(e.target.checked)}
+                  className="accent-teal-700"
+                />
+                اجرای خودکار میانبر راننده
+              </label>
             </div>
 
             {transcribingClip && (
@@ -1115,6 +1169,15 @@ export function VoiceStudioView({
             </button>
           </div>
         </section>
+
+        {/* Panel C: Driver Voice Shortcuts */}
+        <DriverVoiceShortcutsPanel
+          compact
+          speechRate={speechRate}
+          speechVolume={voiceVolume / 100}
+          preferredVoiceUri={selectedVoiceUri}
+          onSpokenOutput={(text) => setSpeechDebugLog(text)}
+        />
       </div>
 
       {/* Right Column: Multi-Turn Gemini Chatbot */}

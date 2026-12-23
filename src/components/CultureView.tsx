@@ -125,6 +125,10 @@ export function CultureView() {
   const [glossaryVisibleCount, setGlossaryVisibleCount] = useState(36);
   const [modalItem, setModalItem] = useState<ModalContent | null>(null);
   const [modalMotionEnabled, setModalMotionEnabled] = useState(true);
+  const [activeGarmentByCard, setActiveGarmentByCard] = useState<Record<string, number>>({});
+  const [activeSwatchByCard, setActiveSwatchByCard] = useState<Record<string, number>>({});
+  const [modalActiveGarment, setModalActiveGarment] = useState<number>(0);
+  const [modalActiveSwatch, setModalActiveSwatch] = useState<number>(0);
 
   const heroSlides = useMemo<ModalContent[]>(() => {
     const items: ModalContent[] = [
@@ -644,6 +648,11 @@ export function CultureView() {
                 <AnimatePresence mode="popLayout">
                   {filteredAttire.map((item, idx) => {
                     const isWomen = item.group === 'women';
+                    const activeGarmentIdx = activeGarmentByCard[item.id] ?? 0;
+                    const activeGarment = item.garmentsFa[activeGarmentIdx] ?? item.garmentsFa[0];
+                    const activeSwatchIdx = activeSwatchByCard[item.id] ?? 0;
+                    const activeSwatch = item.colorPalette[activeSwatchIdx] ?? item.colorPalette[0];
+
                     return (
                       <motion.article
                         layout
@@ -652,20 +661,32 @@ export function CultureView() {
                         animate={{ opacity: 1, y: 0, scale: 1 }}
                         exit={{ opacity: 0, scale: 0.95 }}
                         transition={{
-                          duration: 0.36,
-                          delay: idx * 0.05,
+                          layout: { type: 'spring', stiffness: 320, damping: 30 },
+                          duration: 0.38,
+                          delay: idx * 0.055,
                           ease: SMOOTH_EASE,
                         }}
-                        whileHover={{ y: -4 }}
-                        className={`group flex flex-col overflow-hidden rounded-2xl border bg-white shadow-xs transition-shadow duration-300 hover:shadow-lg ${
+                        whileHover={{ y: -5 }}
+                        className={`group relative flex flex-col overflow-hidden rounded-2xl border bg-white shadow-xs transition-shadow duration-300 hover:shadow-xl ${
                           isWomen
                             ? 'border-slate-200 hover:border-rose-300'
                             : 'border-slate-200 hover:border-sky-300'
                         }`}
                       >
+                        {/* Interactive Pigment Accent Top Bar */}
+                        <motion.div
+                          className="h-1.5 w-full shrink-0"
+                          animate={{ backgroundColor: activeSwatch.hex }}
+                          transition={{ duration: 0.4, ease: SMOOTH_EASE }}
+                        />
+
                         <button
                           type="button"
-                          onClick={() => setModalItem(buildAttireModal(item))}
+                          onClick={() => {
+                            setModalActiveGarment(activeGarmentIdx);
+                            setModalActiveSwatch(activeSwatchIdx);
+                            setModalItem(buildAttireModal(item));
+                          }}
                           className="relative aspect-[16/10] w-full overflow-hidden bg-slate-950 text-right cursor-pointer"
                         >
                           <img
@@ -678,7 +699,7 @@ export function CultureView() {
                                 : 'group-hover:scale-105'
                             }`}
                           />
-                          <div className="absolute inset-0 bg-gradient-to-t from-slate-950/80 via-transparent to-slate-950/20" />
+                          <div className="absolute inset-0 bg-gradient-to-t from-slate-950/82 via-transparent to-slate-950/20" />
                           <div className="pointer-events-none absolute inset-0 overflow-hidden">
                             <div className="group-hover-sheen absolute inset-y-0 w-1/3 bg-gradient-to-r from-transparent via-white/25 to-transparent -translate-x-[250%]" />
                           </div>
@@ -692,7 +713,7 @@ export function CultureView() {
                             </span>
                             {motionEnabled && (
                               <span className="inline-flex items-center gap-1 rounded-full bg-slate-950/60 px-2 py-0.5 text-[10px] font-semibold text-amber-200 backdrop-blur-sm">
-                                <Film className="h-2.5 w-2.5" />
+                                <Film className="h-2.5 w-2.5 animate-dot-glow" />
                                 متحرک
                               </span>
                             )}
@@ -715,41 +736,125 @@ export function CultureView() {
                             </p>
                           </div>
 
-                          {/* Authentic Color Palette Swatches */}
-                          <div className="flex items-center justify-between gap-2 rounded-xl border border-slate-100 bg-slate-50/80 px-3 py-2">
-                            <span className="inline-flex items-center gap-1 text-[10px] font-extrabold text-slate-700">
-                              <Palette className="h-3 w-3 text-amber-600" />
-                              پالت رنگ اصیل
-                            </span>
-                            <div className="flex items-center gap-1.5">
-                              {item.colorPalette.map((swatch) => (
-                                <span
-                                  key={swatch.nameFa}
-                                  title={swatch.nameFa}
-                                  className="h-4 w-4 rounded-full border border-slate-300 shadow-2xs transition-transform duration-200 hover:scale-125"
-                                  style={{ backgroundColor: swatch.hex }}
-                                />
-                              ))}
+                          {/* Interactive Authentic Color Palette Explorer */}
+                          <div className="space-y-2 rounded-xl border border-slate-100 bg-slate-50/85 px-3 py-2.5">
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="inline-flex items-center gap-1 text-[10px] font-extrabold text-slate-700">
+                                <Palette className="h-3 w-3 text-amber-600" />
+                                پالت رنگ اصیل
+                              </span>
+                              <AnimatePresence mode="wait">
+                                <motion.span
+                                  key={activeSwatch.nameFa}
+                                  initial={{ opacity: 0, y: -4 }}
+                                  animate={{ opacity: 1, y: 0 }}
+                                  exit={{ opacity: 0, y: 4 }}
+                                  transition={{ duration: 0.2, ease: SMOOTH_EASE }}
+                                  className="inline-flex items-center gap-1 rounded-full bg-white px-2 py-0.5 text-[10px] font-bold text-slate-800 ring-1 ring-slate-200/80"
+                                >
+                                  <span
+                                    className="h-2 w-2 rounded-full border border-slate-300"
+                                    style={{ backgroundColor: activeSwatch.hex }}
+                                  />
+                                  {activeSwatch.nameFa}
+                                </motion.span>
+                              </AnimatePresence>
+                            </div>
+                            <div className="flex items-center gap-2">
+                              {item.colorPalette.map((swatch, sIdx) => {
+                                const isActiveSwatch = sIdx === activeSwatchIdx;
+                                return (
+                                  <motion.button
+                                    key={swatch.nameFa}
+                                    type="button"
+                                    whileHover={{ scale: 1.22 }}
+                                    whileTap={{ scale: 0.9 }}
+                                    onMouseEnter={() =>
+                                      setActiveSwatchByCard((prev) => ({ ...prev, [item.id]: sIdx }))
+                                    }
+                                    onClick={() =>
+                                      setActiveSwatchByCard((prev) => ({ ...prev, [item.id]: sIdx }))
+                                    }
+                                    title={swatch.nameFa}
+                                    aria-label={`انتخاب رنگ ${swatch.nameFa}`}
+                                    className="relative flex h-6 w-6 items-center justify-center rounded-full cursor-pointer"
+                                  >
+                                    {isActiveSwatch && (
+                                      <motion.span
+                                        layoutId={`swatch-ring-${item.id}`}
+                                        transition={{ type: 'spring', stiffness: 450, damping: 28 }}
+                                        className="absolute inset-0 rounded-full ring-2 ring-slate-900/75 ring-offset-1"
+                                      />
+                                    )}
+                                    <span
+                                      className="h-4 w-4 rounded-full border border-slate-300/90 shadow-2xs"
+                                      style={{ backgroundColor: swatch.hex }}
+                                    />
+                                  </motion.button>
+                                );
+                              })}
                             </div>
                           </div>
 
-                          {/* Garments Breakdown (Anatomy) */}
-                          <div className="space-y-1.5 rounded-xl border border-amber-100 bg-amber-50/45 p-3">
-                            <div className="flex items-center gap-1.5 text-[11px] font-extrabold text-amber-950">
-                              <Layers className="h-3.5 w-3.5 text-amber-700" />
-                              اجزای اصلی پوشش:
+                          {/* Interactive Garment Anatomy Selector */}
+                          <div className="space-y-2 rounded-xl border border-amber-100 bg-amber-50/45 p-3">
+                            <div className="flex items-center justify-between gap-2 text-[11px] font-extrabold text-amber-950">
+                              <span className="inline-flex items-center gap-1.5">
+                                <Layers className="h-3.5 w-3.5 text-amber-700" />
+                                اجزای اصلی پوشش:
+                              </span>
+                              <span className="text-[10px] font-semibold text-amber-800/80">
+                                لمس کنید
+                              </span>
                             </div>
-                            <ul className="space-y-1">
-                              {item.garmentsFa.slice(0, 4).map((g) => (
-                                <li
-                                  key={g.name}
-                                  className="text-[11px] leading-snug text-slate-700"
-                                >
-                                  <strong className="text-slate-900">{g.name}:</strong>{' '}
-                                  <span>{g.role}</span>
-                                </li>
-                              ))}
-                            </ul>
+                            <div className="flex flex-wrap gap-1.5">
+                              {item.garmentsFa.map((g, gIdx) => {
+                                const isActiveGarment = gIdx === activeGarmentIdx;
+                                return (
+                                  <button
+                                    key={g.name}
+                                    type="button"
+                                    onClick={() =>
+                                      setActiveGarmentByCard((prev) => ({
+                                        ...prev,
+                                        [item.id]: gIdx,
+                                      }))
+                                    }
+                                    className={`relative rounded-lg px-2 py-1 text-[10px] font-bold transition-colors cursor-pointer ${
+                                      isActiveGarment
+                                        ? isWomen
+                                          ? 'text-white'
+                                          : 'text-white'
+                                        : 'bg-white/90 text-slate-700 ring-1 ring-amber-200/70 hover:bg-white'
+                                    }`}
+                                  >
+                                    {isActiveGarment && (
+                                      <motion.span
+                                        layoutId={`garment-pill-${item.id}`}
+                                        transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+                                        className={`absolute inset-0 rounded-lg shadow-2xs ${
+                                          isWomen ? 'bg-rose-600' : 'bg-sky-600'
+                                        }`}
+                                      />
+                                    )}
+                                    <span className="relative z-10">{g.name}</span>
+                                  </button>
+                                );
+                              })}
+                            </div>
+                            <AnimatePresence mode="wait">
+                              <motion.div
+                                key={activeGarment.name}
+                                initial={{ opacity: 0, y: 6 }}
+                                animate={{ opacity: 1, y: 0 }}
+                                exit={{ opacity: 0, y: -4 }}
+                                transition={{ duration: 0.22, ease: SMOOTH_EASE }}
+                                className="rounded-lg border border-white bg-white/85 px-2.5 py-2 text-[11px] leading-relaxed text-slate-700 shadow-2xs"
+                              >
+                                <strong className="text-slate-900">{activeGarment.name}:</strong>{' '}
+                                {activeGarment.role}
+                              </motion.div>
+                            </AnimatePresence>
                           </div>
 
                           {/* Craft Tags */}
@@ -1264,44 +1369,74 @@ export function CultureView() {
 
                     {modalItem.attireDetails && (
                       <div className="space-y-4 rounded-2xl border border-slate-200 bg-slate-50/70 p-4">
-                        {/* Garment Anatomy Grid */}
+                        {/* Interactive Garment Anatomy Grid */}
                         <div className="space-y-2">
-                          <div className="flex items-center gap-1.5 text-xs font-extrabold text-slate-900">
-                            <Layers className="h-4 w-4 text-amber-600" />
-                            کالبدشکافی اجزای اصلی پوشش:
+                          <div className="flex items-center justify-between gap-2 text-xs font-extrabold text-slate-900">
+                            <span className="inline-flex items-center gap-1.5">
+                              <Layers className="h-4 w-4 text-amber-600" />
+                              کالبدشکافی تعاملی اجزای پوشش:
+                            </span>
+                            <span className="text-[10px] font-semibold text-slate-500">
+                              برای برجسته‌سازی کلیک کنید
+                            </span>
                           </div>
                           <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                            {modalItem.attireDetails.garmentsFa.map((g) => (
-                              <div
-                                key={g.name}
-                                className="rounded-xl border border-slate-200 bg-white p-3 text-xs"
-                              >
-                                <div className="font-extrabold text-slate-900">{g.name}</div>
-                                <p className="mt-1 leading-relaxed text-slate-600">{g.role}</p>
-                              </div>
-                            ))}
+                            {modalItem.attireDetails.garmentsFa.map((g, gIdx) => {
+                              const isSelected = gIdx === modalActiveGarment;
+                              const isWomenModal = modalItem.attireDetails?.group === 'women';
+                              return (
+                                <motion.button
+                                  key={g.name}
+                                  type="button"
+                                  whileHover={{ y: -2 }}
+                                  whileTap={{ scale: 0.98 }}
+                                  onClick={() => setModalActiveGarment(gIdx)}
+                                  className={`rounded-xl border p-3 text-right text-xs transition-all cursor-pointer ${
+                                    isSelected
+                                      ? isWomenModal
+                                        ? 'border-rose-400 bg-rose-50/70 shadow-sm ring-1 ring-rose-200'
+                                        : 'border-sky-400 bg-sky-50/70 shadow-sm ring-1 ring-sky-200'
+                                      : 'border-slate-200 bg-white hover:border-amber-300'
+                                  }`}
+                                >
+                                  <div className="font-extrabold text-slate-900">{g.name}</div>
+                                  <p className="mt-1 leading-relaxed text-slate-600">{g.role}</p>
+                                </motion.button>
+                              );
+                            })}
                           </div>
                         </div>
 
-                        {/* Color Palette */}
+                        {/* Interactive Color Palette */}
                         <div className="space-y-2">
                           <div className="flex items-center gap-1.5 text-xs font-extrabold text-slate-900">
                             <Palette className="h-4 w-4 text-amber-600" />
                             پالت رنگ‌های اصیل:
                           </div>
                           <div className="flex flex-wrap gap-2">
-                            {modalItem.attireDetails.colorPalette.map((sw) => (
-                              <span
-                                key={sw.nameFa}
-                                className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-bold text-slate-800"
-                              >
-                                <span
-                                  className="h-3.5 w-3.5 rounded-full border border-slate-300"
-                                  style={{ backgroundColor: sw.hex }}
-                                />
-                                {sw.nameFa}
-                              </span>
-                            ))}
+                            {modalItem.attireDetails.colorPalette.map((sw, sIdx) => {
+                              const isSelected = sIdx === modalActiveSwatch;
+                              return (
+                                <motion.button
+                                  key={sw.nameFa}
+                                  type="button"
+                                  whileHover={{ scale: 1.05 }}
+                                  whileTap={{ scale: 0.95 }}
+                                  onClick={() => setModalActiveSwatch(sIdx)}
+                                  className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-bold transition-all cursor-pointer ${
+                                    isSelected
+                                      ? 'border-slate-900 bg-slate-900 text-white shadow-xs'
+                                      : 'border-slate-200 bg-white text-slate-800 hover:border-slate-400'
+                                  }`}
+                                >
+                                  <span
+                                    className="h-3.5 w-3.5 rounded-full border border-slate-300"
+                                    style={{ backgroundColor: sw.hex }}
+                                  />
+                                  {sw.nameFa}
+                                </motion.button>
+                              );
+                            })}
                           </div>
                         </div>
 

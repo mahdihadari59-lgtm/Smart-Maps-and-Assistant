@@ -3,9 +3,22 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { useState, useEffect } from 'react';
-import { Navigation, Volume2, Mic, MapPin, ShieldCheck, Play, Square, Layers, Sparkles, Radio, Music, ExternalLink, Sliders } from 'lucide-react';
+import { useState, useEffect, useRef } from 'react';
+import { Navigation, Volume2, Mic, MapPin, ShieldCheck, Play, Square, Layers, Sparkles, Radio, Sliders } from 'lucide-react';
 import type { GeoRecord } from '../types/geo';
+import type { DriverVoiceShortcut } from '../types/voiceShortcut';
+import { auth } from '../lib/firebase';
+import {
+  executeDriverShortcut,
+  matchDriverShortcut,
+  subscribeDriverShortcuts,
+} from '../lib/driverShortcuts';
+import { DriverVoiceShortcutsPanel } from './DriverVoiceShortcutsPanel';
+import {
+  setActivePersianSpeechRate,
+  speakPersianFluently,
+  stopPersianSpeech,
+} from '../utils/persianSpeech';
 
 interface LiveGpsRoutingViewProps {
   records: GeoRecord[];
@@ -27,6 +40,23 @@ export function LiveGpsRoutingView({ records }: LiveGpsRoutingViewProps) {
   // Advanced settings
   const [speechRate, setSpeechRate] = useState<number>(1.0); // 0.75x to 1.75x
   const [equalizerMode, setEqualizerMode] = useState<'coastal' | 'bass' | 'pop' | 'acoustic'>('coastal');
+  const [verifiedUid, setVerifiedUid] = useState<string | null>(
+    auth.currentUser?.emailVerified ? auth.currentUser.uid : null
+  );
+  const [driverShortcuts, setDriverShortcuts] = useState<DriverVoiceShortcut[]>([]);
+  const recognitionRef = useRef<{ stop?: () => void } | null>(null);
+
+  useEffect(() => {
+    const unsub = auth.onAuthStateChanged((user) => {
+      setVerifiedUid(user?.emailVerified ? user.uid : null);
+    });
+    return () => unsub();
+  }, []);
+
+  useEffect(() => {
+    const unsub = subscribeDriverShortcuts(verifiedUid, setDriverShortcuts);
+    return () => unsub();
+  }, [verifiedUid]);
 
   // Geolocation watch for real-time GPS tracking
   useEffect(() => {
@@ -49,36 +79,30 @@ export function LiveGpsRoutingView({ records }: LiveGpsRoutingViewProps) {
     }
   }, [gpsActive]);
 
+  useEffect(() => {
+    setActivePersianSpeechRate(speechRate);
+  }, [speechRate]);
+
+  useEffect(() => {
+    return () => {
+      stopPersianSpeech();
+    };
+  }, []);
+
   const speakInstruction = (text: string) => {
     setSpeechLog(text);
     if (!voiceAssistantActive) return;
 
-    if ('speechSynthesis' in window) {
-      try {
-        window.speechSynthesis.resume(); // Unblock paused speech synthesis in browsers
-        window.speechSynthesis.cancel(); // Stop ongoing speech
-
-        const utterance = new SpeechSynthesisUtterance(text);
-        utterance.lang = 'fa-IR';
-        utterance.rate = Math.max(0.75, Math.min(1.75, speechRate));
-        utterance.pitch = 1.0;
-        utterance.volume = 1.0;
-
-        const voices = window.speechSynthesis.getVoices();
-        const persianVoice = voices.find(v => v.lang.includes('fa') || v.lang.includes('IR') || v.name.includes('Persian'));
-        if (persianVoice) {
-          utterance.voice = persianVoice;
-        }
-
-        utterance.onerror = (e) => {
-          console.warn('Speech synthesis error:', e);
-        };
-
-        window.speechSynthesis.speak(utterance);
-      } catch (err) {
-        console.error('Speech synthesis execution failed:', err);
-      }
-    }
+    void speakPersianFluently(text, {
+      style: 'navigation',
+      language: 'fa-IR',
+      rate: Math.max(0.75, Math.min(1.75, speechRate)),
+      pitch: 1.0,
+      volume: 1.0,
+      onError: (msg) => {
+        console.warn('Persian speech synthesis warning:', msg);
+      },
+    });
   };
 
   const startNavigation = () => {
@@ -96,12 +120,50 @@ export function LiveGpsRoutingView({ records }: LiveGpsRoutingViewProps) {
     speakInstruction('مسیریابی به پایان رسید. از رعایت قوانین رانندگی سپاسگزاریم.');
   };
 
-  const handleVoiceCommandSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!voiceQuery.trim()) return;
+  const handleShortcutOrFallbackCommand = async (rawCommand: string) => {
+    const trimmed = rawCommand.trim();
+    if (!trimmed) return;
 
-    const q = voiceQuery.trim().toLowerCase();
-    let reply = `متوجه شدم: "${voiceQuery}". در حال بررسی مسیر در هرمزگان...`;
+    const matched = matchDriverShortcut(trimmed, driverShortcuts);
+    if (matched) {
+      try {
+        const resolution = await executeDriverShortcut({
+          shortcut: matched.shortcut,
+          lat: userLat,
+          lon: userLon,
+        });
+        speakInstruction(resolution.spokenText);
+        if (resolution.suggestedTarget) {
+          const t = resolution.suggestedTarget;
+          const existing = records.find(
+            (r) => r.name.includes(t.name) || t.name.includes(r.name)
+          );
+          if (existing) {
+            setSelectedDestination(existing);
+          } else {
+            setSelectedDestination({
+              id: Date.now(),
+              sourceId: `shortcut-${matched.shortcut.id}`,
+              tableName: 'pois',
+              name: t.name,
+              address: t.city,
+              description: resolution.headline,
+              lat: t.lat,
+              lon: t.lon,
+              city: t.city,
+              status: 'enriched',
+              mapsUri: '',
+            });
+          }
+        }
+        return;
+      } catch {
+        // Fallback to rule matching below
+      }
+    }
+
+    const q = trimmed.toLowerCase();
+    let reply = `متوجه شدم: «${trimmed}». در حال بررسی مسیر در هرمزگان...`;
 
     if (q.includes('ترافیک') || q.includes('ترافیک سنگین')) {
       reply = 'وضعیت ترافیک روان است. دوربین‌های کنترل سرعت در محور بندرعباس فعال هستند.';
@@ -113,26 +175,98 @@ export function LiveGpsRoutingView({ records }: LiveGpsRoutingViewProps) {
     }
 
     speakInstruction(reply);
-    setVoiceQuery('');
   };
 
-  const simulateSpeechRecognition = () => {
-    setIsListening(true);
-    speakInstruction('میکروفون فعال شد. لطفاً دستور صوتی خود را بیان کنید.');
-    setTimeout(() => {
-      setIsListening(false);
-      const samples = [
-        'رادیو بندر را با اکولایزر ساحلی پخش کن',
-        'وضعیت ترافیک جاده میناب چطور است؟',
-        'راهنمای لحظه به لحظه را با سرعت تنظیم شده بخوان'
-      ];
-      const picked = samples[Math.floor(Math.random() * samples.length)];
-      setVoiceQuery(picked);
-      speakInstruction(`دستور دریافت شد: ${picked}`);
-      if (picked.includes('رادیو')) {
-        setRadioPlaying(true);
+  const handleVoiceCommandSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!voiceQuery.trim()) return;
+    const text = voiceQuery.trim();
+    setVoiceQuery('');
+    void handleShortcutOrFallbackCommand(text);
+  };
+
+  const startLiveSpeechRecognition = () => {
+    type SpeechRecCtor = new () => {
+      lang: string;
+      interimResults: boolean;
+      maxAlternatives: number;
+      onstart: (() => void) | null;
+      onresult: ((ev: { resultIndex: number; results: ArrayLike<{ isFinal: boolean; 0: { transcript: string } }> }) => void) | null;
+      onerror: ((ev: { error?: string }) => void) | null;
+      onend: (() => void) | null;
+      start: () => void;
+      stop: () => void;
+    };
+    const win = window as unknown as {
+      SpeechRecognition?: SpeechRecCtor;
+      webkitSpeechRecognition?: SpeechRecCtor;
+    };
+    const SpeechRec = win.SpeechRecognition || win.webkitSpeechRecognition;
+
+    if (!SpeechRec) {
+      setSpeechLog('تشخیص گفتار مرورگر پشتیبانی نمی‌شود؛ دستور صوتی را تایپ کنید یا از میانبرهای صوتی استفاده نمایید.');
+      return;
+    }
+
+    if (isListening) {
+      try {
+        recognitionRef.current?.stop?.();
+      } catch {
+        // Ignore stop error
       }
-    }, 2500);
+      setIsListening(false);
+      return;
+    }
+
+    try {
+      const recognition = new SpeechRec();
+      recognition.lang = 'fa-IR';
+      recognition.interimResults = true;
+      recognition.maxAlternatives = 1;
+      recognitionRef.current = recognition;
+
+      let finalTranscript = '';
+
+      recognition.onstart = () => {
+        setIsListening(true);
+        setSpeechLog('میکروفون فعال شد؛ فرمان صوتی خود را بیان کنید (مثلاً: پمپ بنزین نزدیک، اورژانس یا هواشناسی دریا).');
+      };
+
+      recognition.onresult = (event) => {
+        let interim = '';
+        for (let i = event.resultIndex; i < event.results.length; i += 1) {
+          const piece = event.results[i][0]?.transcript ?? '';
+          if (event.results[i].isFinal) {
+            finalTranscript += ` ${piece}`;
+          } else {
+            interim += piece;
+          }
+        }
+        const combined = (finalTranscript || interim).trim();
+        if (combined) {
+          setVoiceQuery(combined);
+        }
+      };
+
+      recognition.onerror = () => {
+        setIsListening(false);
+        setSpeechLog('دریافت صوت با مشکل مواجه شد؛ می‌توانید فرمان را در کادر متنی بنویسید یا از میانبرها استفاده کنید.');
+      };
+
+      recognition.onend = () => {
+        setIsListening(false);
+        recognitionRef.current = null;
+        const clean = finalTranscript.trim();
+        if (clean) {
+          void handleShortcutOrFallbackCommand(clean);
+        }
+      };
+
+      recognition.start();
+    } catch {
+      setIsListening(false);
+      setSpeechLog('امکان راه‌اندازی میکروفون وجود ندارد.');
+    }
   };
 
   return (
@@ -170,6 +304,38 @@ export function LiveGpsRoutingView({ records }: LiveGpsRoutingViewProps) {
           </button>
         </div>
       </div>
+
+      <DriverVoiceShortcutsPanel
+        userLat={userLat}
+        userLon={userLon}
+        speechRate={speechRate}
+        onSpokenOutput={(text) => setSpeechLog(text)}
+        onSelectTarget={(target) => {
+          const existing = records.find(
+            (r) => r.name.includes(target.name) || target.name.includes(r.name)
+          );
+          if (existing) {
+            setSelectedDestination(existing);
+          } else {
+            setSelectedDestination({
+              id: Date.now(),
+              sourceId: `shortcut-${Date.now()}`,
+              tableName: 'pois',
+              name: target.name,
+              address: target.city,
+              description: `مقصد انتخاب‌شده از میانبر صوتی (${target.city})`,
+              lat: target.lat,
+              lon: target.lon,
+              city: target.city,
+              status: 'enriched',
+              mapsUri: '',
+            });
+          }
+          setIsNavigating(true);
+          setGpsActive(true);
+          speakInstruction(`مسیریابی هوشمند به سمت ${target.name} تنظیم شد.`);
+        }}
+      />
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         {/* Left Column: Destination Picker, Voice Assistant Settings & Radio Bandar Equalizer */}
@@ -367,7 +533,7 @@ export function LiveGpsRoutingView({ records }: LiveGpsRoutingViewProps) {
                 />
                 <button
                   type="button"
-                  onClick={simulateSpeechRecognition}
+                  onClick={startLiveSpeechRecognition}
                   title="میکروفون صوتی"
                   className={`p-2.5 rounded-xl text-white transition cursor-pointer ${
                     isListening ? 'bg-red-600 animate-pulse' : 'bg-teal-700 hover:bg-teal-600'
