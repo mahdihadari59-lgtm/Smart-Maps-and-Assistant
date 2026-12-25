@@ -13,6 +13,17 @@ import {
   type BandariDialectCode,
   type BandariLexiconEntry,
 } from '../data/bandariLexicon.ts';
+import {
+  BANDAR_LENGEH_CAMERAS,
+  BANDAR_LENGEH_CENTER,
+  BANDAR_LENGEH_CORRIDORS,
+  BANDAR_LENGEH_TRAFFIC_BILL,
+  type BandarLengehBillArticle,
+  type BandarLengehCamera,
+  type BandarLengehCorridor,
+  type LengehCongestionLevel,
+  type LengehZoneType,
+} from '../data/bandarLengehTrafficPlan.ts';
 
 const DB_FILE_RELATIVE = 'local_knowledge/hormozgan_offline_rag.db';
 const DB_FILE_PATH = path.resolve(process.cwd(), DB_FILE_RELATIVE);
@@ -584,6 +595,240 @@ function initBandariSchemaAndSeed(db: DatabaseSync): void {
       throw err;
     }
   }
+
+  // Bandar Lengeh Traffic Bill, Corridors, Cameras & Maintenance Metadata tables
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS traffic_corridors_master (
+      id TEXT PRIMARY KEY,
+      code TEXT NOT NULL,
+      city TEXT NOT NULL,
+      name_fa TEXT NOT NULL,
+      zone_type TEXT NOT NULL,
+      zone_label_fa TEXT NOT NULL,
+      lanes INT NOT NULL,
+      one_way INT NOT NULL,
+      speed_limit_kmh INT NOT NULL,
+      length_km REAL NOT NULL,
+      peak_window_fa TEXT NOT NULL,
+      heavy_vehicle_allowed INT NOT NULL,
+      congestion_level TEXT NOT NULL,
+      coords_json TEXT NOT NULL,
+      regulation_note_fa TEXT NOT NULL,
+      updated_at NUM NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS bandar_lengeh_traffic_bill (
+      id TEXT PRIMARY KEY,
+      article_number INT NOT NULL,
+      title_fa TEXT NOT NULL,
+      category_fa TEXT NOT NULL,
+      summary_fa TEXT NOT NULL,
+      enforcement_hours_fa TEXT NOT NULL,
+      scope_fa TEXT NOT NULL,
+      priority TEXT NOT NULL,
+      status TEXT NOT NULL,
+      updated_at NUM NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS bandar_lengeh_cameras (
+      id TEXT PRIMARY KEY,
+      name_fa TEXT NOT NULL,
+      lat REAL NOT NULL,
+      lon REAL NOT NULL,
+      camera_type_fa TEXT NOT NULL,
+      speed_limit_kmh INT NOT NULL,
+      status TEXT NOT NULL,
+      axis_code TEXT NOT NULL,
+      updated_at NUM NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS db_maintenance_meta (
+      key TEXT PRIMARY KEY,
+      value TEXT NOT NULL,
+      updated_at NUM NOT NULL
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_vocab_dialect ON bandari_vocabulary_master (dialect_code);
+    CREATE INDEX IF NOT EXISTS idx_vocab_category ON bandari_vocabulary_master (category_fa);
+    CREATE INDEX IF NOT EXISTS idx_vocab_word ON bandari_vocabulary_master (word_bandari);
+    CREATE INDEX IF NOT EXISTS idx_phrases_dialect ON bandari_phrases_master (dialect_code);
+    CREATE INDEX IF NOT EXISTS idx_phrases_category ON bandari_phrases_master (category);
+    CREATE INDEX IF NOT EXISTS idx_corridors_city ON traffic_corridors_master (city);
+    CREATE INDEX IF NOT EXISTS idx_corridors_zone ON traffic_corridors_master (zone_type);
+    CREATE INDEX IF NOT EXISTS idx_bl_bill_article ON bandar_lengeh_traffic_bill (article_number);
+    CREATE INDEX IF NOT EXISTS idx_bl_cams_axis ON bandar_lengeh_cameras (axis_code);
+  `);
+
+  seedBandarLengehTrafficTables(db, nowTs);
+}
+
+function seedBandarLengehTrafficTables(db: DatabaseSync, nowTs: number) {
+  const corCount = (
+    db.prepare('SELECT COUNT(*) AS cnt FROM traffic_corridors_master').get() as { cnt: number }
+  ).cnt;
+  if (corCount < BANDAR_LENGEH_CORRIDORS.length) {
+    const upsertCorridor = db.prepare(`
+      INSERT INTO traffic_corridors_master (
+        id, code, city, name_fa, zone_type, zone_label_fa, lanes, one_way,
+        speed_limit_kmh, length_km, peak_window_fa, heavy_vehicle_allowed,
+        congestion_level, coords_json, regulation_note_fa, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT(id) DO UPDATE SET
+        name_fa = excluded.name_fa,
+        zone_type = excluded.zone_type,
+        zone_label_fa = excluded.zone_label_fa,
+        lanes = excluded.lanes,
+        one_way = excluded.one_way,
+        speed_limit_kmh = excluded.speed_limit_kmh,
+        length_km = excluded.length_km,
+        peak_window_fa = excluded.peak_window_fa,
+        heavy_vehicle_allowed = excluded.heavy_vehicle_allowed,
+        congestion_level = excluded.congestion_level,
+        coords_json = excluded.coords_json,
+        regulation_note_fa = excluded.regulation_note_fa,
+        updated_at = excluded.updated_at
+    `);
+    db.exec('BEGIN');
+    try {
+      for (const c of BANDAR_LENGEH_CORRIDORS) {
+        upsertCorridor.run(
+          c.id,
+          c.code,
+          'بندر لنگه',
+          c.nameFa,
+          c.zoneType,
+          c.zoneLabelFa,
+          c.lanes,
+          c.oneWay ? 1 : 0,
+          c.speedLimitKmh,
+          c.lengthKm,
+          c.peakWindowFa,
+          c.heavyVehicleAllowed ? 1 : 0,
+          c.congestionLevel,
+          JSON.stringify(c.coords),
+          c.regulationNoteFa,
+          nowTs
+        );
+      }
+      db.exec('COMMIT');
+    } catch (err) {
+      db.exec('ROLLBACK');
+      throw err;
+    }
+  }
+
+  const billCount = (
+    db.prepare('SELECT COUNT(*) AS cnt FROM bandar_lengeh_traffic_bill').get() as { cnt: number }
+  ).cnt;
+  if (billCount < BANDAR_LENGEH_TRAFFIC_BILL.length) {
+    const upsertBill = db.prepare(`
+      INSERT INTO bandar_lengeh_traffic_bill (
+        id, article_number, title_fa, category_fa, summary_fa,
+        enforcement_hours_fa, scope_fa, priority, status, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT(id) DO UPDATE SET
+        article_number = excluded.article_number,
+        title_fa = excluded.title_fa,
+        category_fa = excluded.category_fa,
+        summary_fa = excluded.summary_fa,
+        enforcement_hours_fa = excluded.enforcement_hours_fa,
+        scope_fa = excluded.scope_fa,
+        priority = excluded.priority,
+        status = excluded.status,
+        updated_at = excluded.updated_at
+    `);
+    db.exec('BEGIN');
+    try {
+      for (const art of BANDAR_LENGEH_TRAFFIC_BILL) {
+        upsertBill.run(
+          art.id,
+          art.articleNumber,
+          art.titleFa,
+          art.categoryFa,
+          art.summaryFa,
+          art.enforcementHoursFa,
+          art.scopeFa,
+          art.priority,
+          art.status,
+          nowTs
+        );
+      }
+      db.exec('COMMIT');
+    } catch (err) {
+      db.exec('ROLLBACK');
+      throw err;
+    }
+  }
+
+  const camCount = (
+    db.prepare('SELECT COUNT(*) AS cnt FROM bandar_lengeh_cameras').get() as { cnt: number }
+  ).cnt;
+  if (camCount < BANDAR_LENGEH_CAMERAS.length) {
+    const upsertCam = db.prepare(`
+      INSERT INTO bandar_lengeh_cameras (
+        id, name_fa, lat, lon, camera_type_fa, speed_limit_kmh, status, axis_code, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT(id) DO UPDATE SET
+        name_fa = excluded.name_fa,
+        lat = excluded.lat,
+        lon = excluded.lon,
+        camera_type_fa = excluded.camera_type_fa,
+        speed_limit_kmh = excluded.speed_limit_kmh,
+        status = excluded.status,
+        axis_code = excluded.axis_code,
+        updated_at = excluded.updated_at
+    `);
+    db.exec('BEGIN');
+    try {
+      for (const cam of BANDAR_LENGEH_CAMERAS) {
+        upsertCam.run(
+          cam.id,
+          cam.nameFa,
+          cam.lat,
+          cam.lon,
+          cam.cameraTypeFa,
+          cam.speedLimitKmh,
+          cam.status,
+          cam.axisCode,
+          nowTs
+        );
+      }
+      db.exec('COMMIT');
+    } catch (err) {
+      db.exec('ROLLBACK');
+      throw err;
+    }
+  }
+
+  // Index Bandar Lengeh traffic bill articles into FTS5 once so local RAG retrieves them
+  const ftsBillCnt = (
+    db.prepare("SELECT COUNT(*) AS cnt FROM bandari_rag_fts WHERE chunk_id LIKE 'bl_bill_%'").get() as {
+      cnt: number;
+    }
+  ).cnt;
+  if (ftsBillCnt < BANDAR_LENGEH_TRAFFIC_BILL.length) {
+    db.prepare("DELETE FROM bandari_rag_fts WHERE chunk_id LIKE 'bl_bill_%'").run();
+    const insertFts = db.prepare(`
+      INSERT INTO bandari_rag_fts (chunk_id, bandari_raw, bandari_normalized, persian_meaning, keywords)
+      VALUES (?, ?, ?, ?, ?)
+    `);
+    db.exec('BEGIN');
+    try {
+      for (const art of BANDAR_LENGEH_TRAFFIC_BILL) {
+        insertFts.run(
+          `bl_bill_${art.id}`,
+          `ماده ${art.articleNumber} لایحه ترافیکی بندرلنگه — ${art.titleFa}`,
+          normalizePersianText(`بندرلنگه ترافیک ${art.titleFa} ${art.scopeFa}`),
+          art.summaryFa,
+          normalizePersianText(`بندرلنگه لایحه ترافیک ${art.categoryFa} ${art.scopeFa} ${art.enforcementHoursFa}`)
+        );
+      }
+      db.exec('COMMIT');
+    } catch (err) {
+      db.exec('ROLLBACK');
+      throw err;
+    }
+  }
 }
 
 function rowToLexiconEntry(row: {
@@ -963,3 +1208,275 @@ export function getDialectLearningFromDb(params: {
     quizCards,
   };
 }
+
+export interface BandarLengehTrafficDbPayload {
+  source: 'sqlite';
+  schemaTable: string;
+  center: typeof BANDAR_LENGEH_CENTER;
+  corridors: BandarLengehCorridor[];
+  billArticles: BandarLengehBillArticle[];
+  cameras: BandarLengehCamera[];
+  summary: {
+    corridorCount: number;
+    articleCount: number;
+    cameraCount: number;
+    totalLengthKm: number;
+    restrictedCount: number;
+    lastUpdatedAt: string;
+  };
+}
+
+export function getBandarLengehTrafficFromDb(): BandarLengehTrafficDbPayload {
+  const db = getDialectDb();
+  const corRows = db
+    .prepare(
+      `SELECT id, code, name_fa, zone_type, zone_label_fa, lanes, one_way,
+              speed_limit_kmh, length_km, peak_window_fa, heavy_vehicle_allowed,
+              congestion_level, coords_json, regulation_note_fa, updated_at
+       FROM traffic_corridors_master
+       WHERE city = ?
+       ORDER BY code ASC`
+    )
+    .all('بندر لنگه') as Array<{
+    id: string;
+    code: string;
+    name_fa: string;
+    zone_type: string;
+    zone_label_fa: string;
+    lanes: number;
+    one_way: number;
+    speed_limit_kmh: number;
+    length_km: number;
+    peak_window_fa: string;
+    heavy_vehicle_allowed: number;
+    congestion_level: string;
+    coords_json: string;
+    regulation_note_fa: string;
+    updated_at: number;
+  }>;
+
+  const billRows = db
+    .prepare(
+      `SELECT id, article_number, title_fa, category_fa, summary_fa,
+              enforcement_hours_fa, scope_fa, priority, status, updated_at
+       FROM bandar_lengeh_traffic_bill
+       ORDER BY article_number ASC`
+    )
+    .all() as Array<{
+    id: string;
+    article_number: number;
+    title_fa: string;
+    category_fa: string;
+    summary_fa: string;
+    enforcement_hours_fa: string;
+    scope_fa: string;
+    priority: string;
+    status: string;
+    updated_at: number;
+  }>;
+
+  const camRows = db
+    .prepare(
+      `SELECT id, name_fa, lat, lon, camera_type_fa, speed_limit_kmh, status, axis_code, updated_at
+       FROM bandar_lengeh_cameras
+       ORDER BY id ASC`
+    )
+    .all() as Array<{
+    id: string;
+    name_fa: string;
+    lat: number;
+    lon: number;
+    camera_type_fa: string;
+    speed_limit_kmh: number;
+    status: string;
+    axis_code: string;
+    updated_at: number;
+  }>;
+
+  const corridors: BandarLengehCorridor[] = corRows.map((r) => {
+    let parsedCoords: Array<[number, number]> = [];
+    try {
+      const raw = JSON.parse(r.coords_json);
+      if (Array.isArray(raw)) {
+        parsedCoords = raw.filter(
+          (p): p is [number, number] =>
+            Array.isArray(p) && p.length === 2 && typeof p[0] === 'number' && typeof p[1] === 'number'
+        );
+      }
+    } catch {
+      parsedCoords = [];
+    }
+    return {
+      id: r.id,
+      code: r.code,
+      nameFa: r.name_fa,
+      zoneType: r.zone_type as LengehZoneType,
+      zoneLabelFa: r.zone_label_fa,
+      lanes: r.lanes,
+      oneWay: Boolean(r.one_way),
+      speedLimitKmh: r.speed_limit_kmh,
+      lengthKm: r.length_km,
+      peakWindowFa: r.peak_window_fa,
+      heavyVehicleAllowed: Boolean(r.heavy_vehicle_allowed),
+      congestionLevel: r.congestion_level as LengehCongestionLevel,
+      coords: parsedCoords,
+      regulationNoteFa: r.regulation_note_fa,
+    };
+  });
+
+  const billArticles: BandarLengehBillArticle[] = billRows.map((r) => ({
+    id: r.id,
+    articleNumber: r.article_number,
+    titleFa: r.title_fa,
+    categoryFa: r.category_fa,
+    summaryFa: r.summary_fa,
+    enforcementHoursFa: r.enforcement_hours_fa,
+    scopeFa: r.scope_fa,
+    priority: r.priority as BandarLengehBillArticle['priority'],
+    status: r.status as BandarLengehBillArticle['status'],
+  }));
+
+  const cameras: BandarLengehCamera[] = camRows.map((r) => ({
+    id: r.id,
+    nameFa: r.name_fa,
+    lat: r.lat,
+    lon: r.lon,
+    cameraTypeFa: r.camera_type_fa,
+    speedLimitKmh: r.speed_limit_kmh,
+    status: r.status === 'caution' ? 'caution' : 'online',
+    axisCode: r.axis_code,
+  }));
+
+  const maxUpdated = Math.max(
+    0,
+    ...corRows.map((r) => r.updated_at || 0),
+    ...billRows.map((r) => r.updated_at || 0),
+    ...camRows.map((r) => r.updated_at || 0)
+  );
+
+  return {
+    source: 'sqlite',
+    schemaTable: 'bandar_lengeh_traffic_bill + traffic_corridors_master',
+    center: BANDAR_LENGEH_CENTER,
+    corridors,
+    billArticles,
+    cameras,
+    summary: {
+      corridorCount: corridors.length,
+      articleCount: billArticles.length,
+      cameraCount: cameras.length,
+      totalLengthKm: Number(corridors.reduce((acc, c) => acc + c.lengthKm, 0).toFixed(1)),
+      restrictedCount: corridors.filter((c) => !c.heavyVehicleAllowed || c.oneWay).length,
+      lastUpdatedAt: maxUpdated ? new Date(maxUpdated).toISOString() : new Date().toISOString(),
+    },
+  };
+}
+
+export interface SqliteDiagnostics {
+  engine: string;
+  file: string;
+  fileSizeBytes: number;
+  journalMode: string;
+  integrityCheck: string;
+  lastOptimizedAt: string | null;
+  indexCount: number;
+  indexes: string[];
+  tables: Array<{ name: string; titleFa: string; rowCount: number; indexed: boolean }>;
+  totalRows: number;
+}
+
+export function getSqliteDiagnostics(): SqliteDiagnostics {
+  const db = getDialectDb();
+  const journalRow = db.prepare('PRAGMA journal_mode').get() as { journal_mode?: string } | undefined;
+  const checkRow = db.prepare('PRAGMA quick_check').get() as { quick_check?: string } | undefined;
+  const indexRows = db
+    .prepare(
+      "SELECT name FROM sqlite_master WHERE type = 'index' AND name LIKE 'idx_%' ORDER BY name"
+    )
+    .all() as Array<{ name: string }>;
+  const lastOptRow = db
+    .prepare("SELECT value FROM db_maintenance_meta WHERE key = 'last_optimized_at'")
+    .get() as { value?: string } | undefined;
+
+  const tableSpecs = [
+    { name: 'bandari_vocabulary_master', titleFa: 'واژگان جامع گویش بندری', indexed: true },
+    { name: 'bandari_phrases_master', titleFa: 'عبارات کاربردی و مسیریابی رانندگان', indexed: true },
+    { name: 'bandari_rag_fts', titleFa: 'شاخص جستجوی تمام‌متن FTS5 (شامل بندرلنگه)', indexed: true },
+    { name: 'dialect_info_master', titleFa: 'شناسنامه گویش‌های هرمزگان', indexed: false },
+    { name: 'traffic_corridors_master', titleFa: 'محورها و لایه ترافیکی بندرلنگه', indexed: true },
+    { name: 'bandar_lengeh_traffic_bill', titleFa: 'مواد لایحه ترافیکی بندرلنگه', indexed: true },
+    { name: 'bandar_lengeh_cameras', titleFa: 'دوربین‌های هوشمند بندرلنگه', indexed: true },
+  ];
+
+  const tables = tableSpecs.map((spec) => {
+    const cnt = (
+      db.prepare(`SELECT COUNT(*) AS c FROM "${spec.name}"`).get() as { c: number }
+    ).c;
+    return {
+      name: spec.name,
+      titleFa: spec.titleFa,
+      rowCount: cnt,
+      indexed: spec.indexed,
+    };
+  });
+
+  let fileSizeBytes = 0;
+  try {
+    fileSizeBytes = fs.statSync(DB_FILE_PATH).size;
+  } catch {
+    fileSizeBytes = 0;
+  }
+
+  return {
+    engine: 'SQLite + FTS5 (node:sqlite)',
+    file: DB_FILE_RELATIVE,
+    fileSizeBytes,
+    journalMode: (journalRow?.journal_mode || 'wal').toUpperCase(),
+    integrityCheck: checkRow?.quick_check || 'ok',
+    lastOptimizedAt: lastOptRow?.value ?? null,
+    indexCount: indexRows.length,
+    indexes: indexRows.map((r) => r.name),
+    tables,
+    totalRows: tables.reduce((acc, t) => acc + t.rowCount, 0),
+  };
+}
+
+export function syncAndOptimizeSqliteDb(): {
+  diagnostics: SqliteDiagnostics;
+  optimizedAt: string;
+} {
+  const db = getDialectDb();
+  const nowTs = Date.now();
+  const nowIso = new Date(nowTs).toISOString();
+
+  // Re-sync Bandar Lengeh traffic plan & FTS entries idempotently
+  seedBandarLengehTrafficTables(db, nowTs);
+
+  // Optimize FTS5 index, gather planner statistics, and run passive WAL checkpoint
+  try {
+    db.exec("INSERT INTO bandari_rag_fts(bandari_rag_fts) VALUES('optimize')");
+  } catch {
+    // Non-fatal if FTS table is empty or read-only
+  }
+  db.exec('ANALYZE');
+  db.exec('PRAGMA optimize');
+  try {
+    db.exec('PRAGMA wal_checkpoint(PASSIVE)');
+  } catch {
+    // Non-fatal
+  }
+
+  db.prepare(`
+    INSERT INTO db_maintenance_meta (key, value, updated_at)
+    VALUES ('last_optimized_at', ?, ?)
+    ON CONFLICT(key) DO UPDATE SET
+      value = excluded.value,
+      updated_at = excluded.updated_at
+  `).run(nowIso, nowTs);
+
+  return {
+    diagnostics: getSqliteDiagnostics(),
+    optimizedAt: nowIso,
+  };
+}
+

@@ -3,230 +3,294 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { useState } from 'react';
-import { CloudSun, Wind, Droplets, Compass, Calendar, Sun, AlertTriangle, Waves, ShieldAlert, Anchor } from 'lucide-react';
-import { HORMOZGAN_ANCHORS } from '../data/hormozganSeed';
+import { useCallback, useEffect, useState } from 'react';
+import {
+  Anchor,
+  Calendar,
+  Cloud,
+  CloudFog,
+  CloudLightning,
+  CloudRain,
+  CloudSun,
+  Compass,
+  Droplets,
+  RefreshCw,
+  ShieldAlert,
+  Sun,
+  Waves,
+  Wind,
+} from 'lucide-react';
+import { HORMOZGAN_ANCHORS } from '../data/hormozganSeed.ts';
+import {
+  formatIsoToShamsi,
+  formatShamsiFullDate,
+  toPersianDigits,
+} from '../utils/shamsiCalendar.ts';
+import {
+  fetchLiveWeather,
+  severityLabelFa,
+  type LiveWeatherCurrent,
+  type LiveWeatherResponse,
+} from '../utils/weatherClient.ts';
+
+function WeatherGlyph({
+  iconKey,
+  className = 'w-5 h-5',
+}: {
+  iconKey: LiveWeatherCurrent['iconKey'];
+  className?: string;
+}) {
+  if (iconKey === 'sun') return <Sun className={className} />;
+  if (iconKey === 'cloud') return <Cloud className={className} />;
+  if (iconKey === 'fog') return <CloudFog className={className} />;
+  if (iconKey === 'rain') return <CloudRain className={className} />;
+  if (iconKey === 'storm') return <CloudLightning className={className} />;
+  if (iconKey === 'wind') return <Wind className={className} />;
+  return <CloudSun className={className} />;
+}
 
 export function WeatherForecastView() {
   const [selectedAnchorId, setSelectedAnchorId] = useState(HORMOZGAN_ANCHORS[0].id);
+  const [weather, setWeather] = useState<LiveWeatherResponse | null>(null);
+  const [loading, setLoading] = useState<boolean>(false);
+  const [error, setError] = useState<string | null>(null);
 
-  const anchor = HORMOZGAN_ANCHORS.find((a) => a.id === selectedAnchorId) ?? HORMOZGAN_ANCHORS[0];
+  const anchor =
+    HORMOZGAN_ANCHORS.find((a) => a.id === selectedAnchorId) ?? HORMOZGAN_ANCHORS[0];
 
-  const currentWeather = {
-    temp: '۳۳°C',
-    condition: 'آفتابی همراه با رطوبت ساحلی و وزش باد شرقی',
-    humidity: '۶۸٪',
-    windSpeed: '۲۸ کیلومتر بر ساعت',
-    windDirection: 'شمال‌شرقی (مواوج در تنگه هرمز)',
-    uvIndex: '۷ (زیاد)',
-    pressure: '۱۰۱۱ hPa',
-    marineWaveHeight: '۱.۸ تا ۲.۴ متر',
-    stormWarning: 'هشدار سطح نارنجی دریایی',
-  };
+  const loadForecast = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const data = await fetchLiveWeather(anchor.lat, anchor.lon, anchor.nameFa);
+      setWeather(data);
+    } catch {
+      setError('دریافت اطلاعات جوی انجام نشد. اتصال شبکه را بررسی کنید.');
+    } finally {
+      setLoading(false);
+    }
+  }, [anchor.lat, anchor.lon, anchor.nameFa]);
 
-  const marineAlerts = [
-    {
-      id: 1,
-      title: 'هشدار طوفان و مواوج شدن خلیج فارس و تنگه هرمز',
-      severity: 'نارنجی (هشدار جدی)',
-      region: 'تنگه هرمز، جزایر قشم، هرمز، کیش و قشم',
-      description: 'وزش باد شدید شرقی با سرعت بیش از ۴۵ کیلومتر بر ساعت و ارتفاع امواج دریا به ۲.۵ متر رسید. تردد شناورهای سبک و قایق‌های صیادی تا اطلاع ثانوی ممنوع است.',
-      recommendation: 'خودداری از تردد شناورهای سبک، تفریحی و صیادی؛ بسته‌شدن موقت اسکله‌های مسافربری در صورت تشدید باد.',
-    },
-    {
-      id: 2,
-      title: 'پدیده شرجی شدید و کاهش دید افقی',
-      severity: 'زرد (احتیاط)',
-      region: 'ساحل بندرعباس، بندرلنگه و پارسیان',
-      description: 'افزایش رطوبت نسبی تا بیش از ۸۵ درصد در ساعات بامداد و صبحگاهی همراه با غبار محلی و کاهش دید افقی در محورهای ساحلی.',
-      recommendation: 'رعایت فاصله طولی و احتیاط در رانندگی صبحگاهی در محورهای ساحلی هرمزگان.',
-    },
-  ];
+  useEffect(() => {
+    void loadForecast();
+  }, [loadForecast]);
 
-  const weeklyForecast = [
-    { day: 'شنبه', tempMax: '۳۴°C', tempMin: '۲۶°C', condition: 'مواوج', wind: '۳۲ km/h', warning: 'نارنجی' },
-    { day: 'یکشنبه', tempMax: '۳۳°C', tempMin: '۲۵°C', condition: 'باد شدید', wind: '۳۸ km/h', warning: 'نارنجی' },
-    { day: 'دوشنبه', tempMax: '۳۲°C', tempMin: '۲۴°C', condition: 'نیمه‌ابری', wind: '۲۲ km/h', warning: 'زرد' },
-    { day: 'سه‌شنبه', tempMax: '۳۵°C', tempMin: '۲۷°C', condition: 'آفتابی', wind: '۱۶ km/h', warning: 'عادی' },
-    { day: 'چهارشنبه', tempMax: '۳۴°C', tempMin: '۲۶°C', condition: 'باد ملایم', wind: '۱۸ km/h', warning: 'عادی' },
-    { day: 'پنج‌شنبه', tempMax: '۳۲°C', tempMin: '۲۵°C', condition: 'کمی ابری', wind: '۱۹ km/h', warning: 'عادی' },
-    { day: 'جمعه', tempMax: '۳۳°C', tempMin: '۲۶°C', condition: 'آفتابی', wind: '۱۵ km/h', warning: 'عادی' },
-  ];
+  const todayShamsi = formatShamsiFullDate(new Date());
 
   return (
-    <div className="space-y-6" dir="rtl">
+    <div className="space-y-5" dir="rtl">
       {/* Header */}
-      <div className="bg-white border border-slate-200 rounded-2xl p-6 flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
-        <div>
-          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-sky-50 text-sky-800 mb-2">
-            <CloudSun className="w-3.5 h-3.5 text-sky-600" />
-            هواشناسی تخصصی و هشدارهای طوفان‌های دریایی خلیج فارس
+      <div className="bg-white border border-slate-200 rounded-2xl p-5 flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
+        <div className="space-y-1">
+          <div className="text-xs font-semibold text-sky-800 flex items-center gap-1.5">
+            <CloudSun className="w-4 h-4 text-sky-600" />
+            <span>هواشناسی زنده و دریایی هرمزگان</span>
+            <span className="text-slate-300">·</span>
+            <span>{todayShamsi}</span>
           </div>
-          <h2 className="text-xl font-bold text-slate-900">وضعیت لحظه‌ای آب‌وهوا، ارتفاع امواج و هشدار طوفان‌های دریایی استان هرمزگان</h2>
-          <p className="text-xs sm:text-sm text-slate-600 mt-1">
-            سامانه هوشمند پایش جوی و دریایی ویژه دریانوردان، صیادان، مسافران دریایی و رانندگان محورهای ساحلی.
+          <h2 className="text-lg sm:text-xl font-bold text-slate-900">
+            وضعیت جوی فعلی و پیش‌بینی ۷ روزه مطابق تقویم هجری شمسی ایران
+          </h2>
+          <p className="text-xs text-slate-600">
+            پایش دما، رطوبت، باد، فشار هوا و هشدارهای دریایی برای بنادر، جزایر و محورهای ساحلی استان.
           </p>
         </div>
 
-        {/* City Selector */}
-        <select
-          value={selectedAnchorId}
-          onChange={(e) => setSelectedAnchorId(e.target.value)}
-          className="px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-sky-600/20"
+        <div className="flex items-center gap-2 shrink-0 w-full md:w-auto">
+          <select
+            value={selectedAnchorId}
+            onChange={(e) => setSelectedAnchorId(e.target.value)}
+            className="flex-1 md:flex-none px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-sky-600/20"
+          >
+            {HORMOZGAN_ANCHORS.map((a) => (
+              <option key={a.id} value={a.id}>
+                {a.nameFa} ({a.nameEn})
+              </option>
+            ))}
+          </select>
+
+          <button
+            type="button"
+            disabled={loading}
+            onClick={() => void loadForecast()}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-800 disabled:opacity-50 cursor-pointer"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
+            بروزرسانی
+          </button>
+        </div>
+      </div>
+
+      {error && (
+        <div
+          role="alert"
+          className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-xl px-4 py-3"
         >
-          {HORMOZGAN_ANCHORS.map((a) => (
-            <option key={a.id} value={a.id}>
-              {a.nameFa} ({a.nameEn})
-            </option>
-          ))}
-        </select>
-      </div>
-
-      {/* Smart Marine Storm Warning Banner */}
-      <div className="bg-gradient-to-l from-amber-900 via-orange-950 to-slate-900 text-white rounded-3xl p-6 shadow-xl space-y-4 border border-amber-500/30">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <ShieldAlert className="w-6 h-6 text-amber-400 animate-pulse" />
-            <span className="text-sm font-bold text-amber-200">هشدار هوشمند هواشناسی دریایی (موقعیت: {anchor.nameFa})</span>
-          </div>
-          <span className="px-3 py-1 bg-amber-500/30 text-amber-300 border border-amber-400/40 rounded-full text-xs font-bold font-mono">
-            {currentWeather.stormWarning}
-          </span>
+          {error}
         </div>
+      )}
 
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-1">
-          <div className="bg-white/10 border border-white/10 rounded-2xl p-4 space-y-1">
-            <div className="text-[11px] text-amber-200 flex items-center gap-1">
-              <Waves className="w-4 h-4 text-amber-400" />
-              <span>ارتفاع امواج دریا</span>
-            </div>
-            <div className="text-base font-bold font-mono">{currentWeather.marineWaveHeight}</div>
-          </div>
-
-          <div className="bg-white/10 border border-white/10 rounded-2xl p-4 space-y-1">
-            <div className="text-[11px] text-amber-200 flex items-center gap-1">
-              <Wind className="w-4 h-4 text-amber-400" />
-              <span>سرعت و جهت باد</span>
-            </div>
-            <div className="text-sm font-bold font-mono">{currentWeather.windSpeed}</div>
-          </div>
-
-          <div className="bg-white/10 border border-white/10 rounded-2xl p-4 space-y-1">
-            <div className="text-[11px] text-amber-200 flex items-center gap-1">
-              <Anchor className="w-4 h-4 text-amber-400" />
-              <span>وضعیت تردد شناورها</span>
-            </div>
-            <div className="text-xs font-semibold">محدودیت تردد شناورهای سبک</div>
-          </div>
+      {loading && !weather && (
+        <div className="bg-white border border-slate-200 rounded-2xl p-8 text-center text-sm text-slate-500">
+          در حال دریافت وضعیت آب‌وهوایی {anchor.nameFa}...
         </div>
-      </div>
+      )}
 
-      {/* Active Marine Weather Warnings Feed */}
-      <div className="space-y-4">
-        <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
-          <AlertTriangle className="w-4 h-4 text-amber-600" />
-          بولتن رسمی هشدارهای طوفان دریایی و ناپایداری جوی هرمزگان
-        </h3>
+      {weather && (
+        <>
+          {/* Current Weather Card */}
+          <div className="bg-slate-900 text-white rounded-2xl p-6 space-y-5 border border-slate-800">
+            <div className="flex flex-wrap items-center justify-between gap-4">
+              <div>
+                <div className="text-xs text-sky-300">
+                  {anchor.nameFa} · {todayShamsi} ·{' '}
+                  {weather.source === 'live' ? 'داده زنده جوی' : 'داده جایگزین آفلاین'}
+                </div>
+                <div className="text-4xl sm:text-5xl font-bold tabular-nums mt-2">
+                  {toPersianDigits(weather.current.temperatureC)}°C
+                </div>
+                <div className="text-sm text-slate-200 mt-1">
+                  {weather.current.conditionFa} · احساس دما:{' '}
+                  <span className="tabular-nums">
+                    {toPersianDigits(weather.current.apparentTemperatureC)}°C
+                  </span>
+                </div>
+              </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          {marineAlerts.map((alert) => (
-            <div key={alert.id} className="bg-white border border-slate-200 rounded-2xl p-5 space-y-3 shadow-xs">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-bold text-slate-900">{alert.title}</span>
-                <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800">
-                  {alert.severity}
-                </span>
-              </div>
-              <div className="text-xs font-semibold text-teal-800 flex items-center gap-1">
-                <span>مناطق تحت تأثیر:</span>
-                <span>{alert.region}</span>
-              </div>
-              <p className="text-xs text-slate-700 leading-relaxed">{alert.description}</p>
-              <div className="p-3 bg-slate-50 border border-slate-100 rounded-xl text-xs text-slate-600">
-                <span className="font-bold text-slate-900">توصیه ایمنی: </span>
-                {alert.recommendation}
+              <div className="w-16 h-16 rounded-2xl bg-slate-800 border border-slate-700 flex items-center justify-center">
+                <WeatherGlyph iconKey={weather.current.iconKey} className="w-9 h-9 text-sky-300" />
               </div>
             </div>
-          ))}
-        </div>
-      </div>
 
-      {/* Real-time Weather Card */}
-      <div className="bg-gradient-to-l from-sky-950 via-teal-900 to-slate-900 text-white rounded-3xl p-6 sm:p-8 shadow-xl space-y-6">
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <div>
-            <div className="text-xs text-sky-300 font-medium">منطقه پایش: {anchor.nameFa} ({anchor.nameEn})</div>
-            <div className="text-4xl sm:text-5xl font-extrabold font-mono mt-2">{currentWeather.temp}</div>
-            <div className="text-xs sm:text-sm text-slate-200 mt-1">{currentWeather.condition}</div>
-          </div>
-          <div className="w-20 h-20 rounded-2xl bg-white/10 border border-white/10 flex items-center justify-center">
-            <CloudSun className="w-10 h-10 text-sky-300" />
-          </div>
-        </div>
-
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-2">
-          <div className="bg-white/10 border border-white/10 rounded-2xl p-4 space-y-1">
-            <div className="text-[11px] text-slate-300 flex items-center gap-1">
-              <Droplets className="w-3.5 h-3.5 text-sky-400" />
-              رطوبت نسبی هوا
-            </div>
-            <div className="text-lg font-bold font-mono">{currentWeather.humidity}</div>
-          </div>
-
-          <div className="bg-white/10 border border-white/10 rounded-2xl p-4 space-y-1">
-            <div className="text-[11px] text-slate-300 flex items-center gap-1">
-              <Wind className="w-3.5 h-3.5 text-sky-400" />
-              سرعت و جهت باد
-            </div>
-            <div className="text-sm font-bold font-mono truncate">{currentWeather.windSpeed}</div>
-          </div>
-
-          <div className="bg-white/10 border border-white/10 rounded-2xl p-4 space-y-1">
-            <div className="text-[11px] text-slate-300 flex items-center gap-1">
-              <Compass className="w-3.5 h-3.5 text-sky-400" />
-              وضعیت دریایی
-            </div>
-            <div className="text-xs font-semibold truncate">{currentWeather.windDirection}</div>
-          </div>
-
-          <div className="bg-white/10 border border-white/10 rounded-2xl p-4 space-y-1">
-            <div className="text-[11px] text-slate-300 flex items-center gap-1">
-              <Sun className="w-3.5 h-3.5 text-sky-400" />
-              شاخص پرتو فرابنفش
-            </div>
-            <div className="text-sm font-bold font-mono">{currentWeather.uvIndex}</div>
-          </div>
-        </div>
-      </div>
-
-      {/* Weekly Forecast */}
-      <div className="space-y-4">
-        <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
-          <Calendar className="w-4 h-4 text-sky-600" />
-          پیش‌بینی ۷ روزه شرایط جوی و باد {anchor.nameFa}
-        </h3>
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 lg:grid-cols-7 gap-3">
-          {weeklyForecast.map((f, i) => (
-            <div key={i} className="bg-white border border-slate-200 rounded-2xl p-4 text-center space-y-3 shadow-xs">
-              <div className="text-xs font-bold text-slate-900">{f.day}</div>
-              <div className="w-10 h-10 rounded-xl bg-sky-50 text-sky-700 flex items-center justify-center mx-auto">
-                <Sun className="w-5 h-5" />
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+              <div className="bg-slate-800/80 border border-slate-700/80 rounded-xl p-3.5 space-y-1">
+                <div className="text-[11px] text-slate-300 flex items-center gap-1">
+                  <Droplets className="w-3.5 h-3.5 text-sky-400" />
+                  رطوبت نسبی
+                </div>
+                <div className="text-lg font-bold tabular-nums">
+                  {toPersianDigits(weather.current.humidityPercent)}٪
+                </div>
               </div>
-              <div className="space-y-1">
-                <div className="text-sm font-bold font-mono text-slate-900">{f.tempMax} <span className="text-xs font-normal text-slate-400">/ {f.tempMin}</span></div>
-                <div className="text-[11px] text-slate-600">{f.condition}</div>
-                <div className="text-[10px] font-mono text-sky-700 bg-sky-50 py-0.5 rounded">باد: {f.wind}</div>
-                <span className={`inline-block px-2 py-0.5 rounded text-[9px] font-bold ${
-                  f.warning === 'نارنجی' ? 'bg-amber-100 text-amber-800' : 'bg-emerald-100 text-emerald-800'
-                }`}>
-                  هشدار: {f.warning}
-                </span>
+
+              <div className="bg-slate-800/80 border border-slate-700/80 rounded-xl p-3.5 space-y-1">
+                <div className="text-[11px] text-slate-300 flex items-center gap-1">
+                  <Wind className="w-3.5 h-3.5 text-teal-400" />
+                  سرعت باد
+                </div>
+                <div className="text-base font-bold tabular-nums">
+                  {toPersianDigits(weather.current.windSpeedKmh)} کم/س
+                </div>
+              </div>
+
+              <div className="bg-slate-800/80 border border-slate-700/80 rounded-xl p-3.5 space-y-1">
+                <div className="text-[11px] text-slate-300 flex items-center gap-1">
+                  <Compass className="w-3.5 h-3.5 text-sky-400" />
+                  جهت باد
+                </div>
+                <div className="text-sm font-bold">{weather.current.windDirectionFa}</div>
+              </div>
+
+              <div className="bg-slate-800/80 border border-slate-700/80 rounded-xl p-3.5 space-y-1">
+                <div className="text-[11px] text-slate-300">فشار سطح دریا</div>
+                <div className="text-base font-bold tabular-nums">
+                  {toPersianDigits(weather.current.pressureHpa)} hPa
+                </div>
               </div>
             </div>
-          ))}
-        </div>
-      </div>
+          </div>
+
+          {/* Marine Advisory Banner */}
+          <div
+            className={`rounded-2xl border p-5 space-y-3 ${
+              weather.marineAdvisory.level === 'warning'
+                ? 'bg-rose-50 border-rose-200 text-rose-950'
+                : weather.marineAdvisory.level === 'caution'
+                  ? 'bg-amber-50 border-amber-200 text-amber-950'
+                  : 'bg-emerald-50 border-emerald-200 text-emerald-950'
+            }`}
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2 text-sm font-bold">
+                <ShieldAlert className="w-4 h-4" />
+                <span>{weather.marineAdvisory.labelFa} ({anchor.nameFa})</span>
+              </div>
+              <span className="text-xs font-semibold">
+                سطح: {severityLabelFa(weather.marineAdvisory.level)}
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+              <div className="flex items-center gap-2">
+                <Waves className="w-4 h-4 shrink-0" />
+                <span>برآورد ارتفاع امواج: </span>
+                <strong className="tabular-nums">{weather.marineAdvisory.waveEstimateM}</strong>
+              </div>
+              <div className="flex items-center gap-2">
+                <Anchor className="w-4 h-4 shrink-0" />
+                <span>{weather.marineAdvisory.adviceFa}</span>
+              </div>
+            </div>
+          </div>
+
+          {/* 7-Day Jalali (Shamsi) Forecast */}
+          <div className="space-y-3">
+            <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
+              <Calendar className="w-4 h-4 text-sky-600" />
+              پیش‌بینی ۷ روزه {anchor.nameFa} (تاریخ هجری شمسی ایران)
+            </h3>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 lg:grid-cols-7 gap-3">
+              {weather.daily.map((day, i) => {
+                const shamsi = formatIsoToShamsi(day.dateIso);
+                return (
+                  <div
+                    key={day.dateIso}
+                    className={`rounded-2xl border p-4 text-center space-y-2.5 ${
+                      i === 0 ? 'bg-sky-50/70 border-sky-200' : 'bg-white border-slate-200'
+                    }`}
+                  >
+                    <div>
+                      <div className="text-xs font-bold text-slate-900">
+                        {i === 0 ? 'امروز' : shamsi.weekdayFa}
+                      </div>
+                      <div className="text-[11px] text-slate-500 mt-0.5">{shamsi.shortDateFa}</div>
+                    </div>
+
+                    <div className="w-10 h-10 rounded-xl bg-white border border-slate-200 text-sky-700 flex items-center justify-center mx-auto">
+                      <WeatherGlyph iconKey={day.iconKey} className="w-5 h-5" />
+                    </div>
+
+                    <div className="space-y-1">
+                      <div className="text-sm font-bold tabular-nums text-slate-900">
+                        {toPersianDigits(day.tempMaxC)}°{' '}
+                        <span className="text-xs font-normal text-slate-400">
+                          / {toPersianDigits(day.tempMinC)}°
+                        </span>
+                      </div>
+                      <div className="text-[11px] text-slate-600">{day.conditionFa}</div>
+                      <div className="text-[10px] text-slate-500 tabular-nums">
+                        باد {toPersianDigits(day.windMaxKmh)} کم/س · بارش {toPersianDigits(day.precipitationProb)}٪
+                      </div>
+                      <div
+                        className={`text-[10px] font-bold ${
+                          day.severity === 'warning'
+                            ? 'text-rose-700'
+                            : day.severity === 'caution'
+                              ? 'text-amber-700'
+                              : 'text-emerald-700'
+                        }`}
+                      >
+                        {severityLabelFa(day.severity)}
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </>
+      )}
     </div>
   );
 }

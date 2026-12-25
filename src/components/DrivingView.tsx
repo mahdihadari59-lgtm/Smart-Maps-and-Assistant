@@ -4,10 +4,16 @@
  */
 
 import { useEffect, useState } from 'react';
-import { Navigation, Compass, Wrench, Fuel, ShieldAlert, Volume2, Square } from 'lucide-react';
+import { Navigation, Compass, Wrench, Fuel, ShieldAlert, Volume2, Square, Camera } from 'lucide-react';
 import type { GeoRecord, ComputedRoutePlan } from '../types/geo';
 import { speakPersianFluently, stopPersianSpeech } from '../utils/persianSpeech';
 import { DriverVoiceShortcutsPanel } from './DriverVoiceShortcutsPanel';
+import { VehicleCarePanel } from './VehicleCarePanel';
+import {
+  HORMOZGAN_SPEED_CAMERAS,
+  IRAN_ROAD_SPEED_RULES,
+} from '../data/hormozganSpeedCameras';
+import { toPersianDigits } from '../utils/shamsiCalendar';
 
 interface DrivingViewProps {
   records: GeoRecord[];
@@ -221,6 +227,50 @@ export function DrivingView({ records, activeRoute, onSelectRouteDestination }: 
           </div>
         </div>
       </div>
+
+      {/* Hormozgan Speed Limits & Speed Camera Quick Voice Reference */}
+      <section className="bg-white border border-slate-200 rounded-2xl p-5 sm:p-6 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 className="text-sm sm:text-base font-extrabold text-slate-900 flex items-center gap-2">
+              <Camera className="w-4 h-4 text-red-600" />
+              راهنمای صوتی سرعت مجاز محورهای هرمزگان و {toPersianDigits(HORMOZGAN_SPEED_CAMERAS.length)} دوربین کنترل سرعت
+            </h3>
+            <p className="text-xs text-slate-500 mt-0.5">
+              برای اعلام صوتی سرعت مجاز هر رده جاده‌ای روی کارت آن کلیک کنید. هشدار خودکار لحظه‌ای در تب «مسیریابی GPS زنده» فعال است.
+            </p>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5">
+          {IRAN_ROAD_SPEED_RULES.map((rule) => (
+            <button
+              key={rule.id}
+              type="button"
+              onClick={() =>
+                handleSpeak(
+                  `سرعت مجاز در ${rule.roadTypeFa}: در روز ${rule.dayLimitKmh} و در شب ${rule.nightLimitKmh} کیلومتر بر ساعت. ${rule.noteFa}`
+                )
+              }
+              className="text-right p-3.5 rounded-2xl border border-slate-200 hover:border-red-300 hover:bg-red-50/30 transition cursor-pointer space-y-2"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="w-10 h-10 rounded-full border-[3px] border-red-600 bg-white text-slate-950 text-xs font-black flex items-center justify-center tabular-nums">
+                  {toPersianDigits(rule.dayLimitKmh)}
+                </span>
+                <span className="text-[10px] font-semibold text-slate-500 tabular-nums">
+                  شب: {toPersianDigits(rule.nightLimitKmh)}
+                </span>
+              </div>
+              <div className="text-xs font-bold text-slate-900 leading-snug">{rule.roadTypeFa}</div>
+              <div className="text-[11px] text-slate-500 leading-relaxed">{rule.noteFa}</div>
+            </button>
+          ))}
+        </div>
+      </section>
+
+      {/* Vehicle Diagnostics, Parts Replacement & Monthly Maintenance */}
+      <VehicleCarePanel onSpeak={handleSpeak} />
     </div>
   );
 }

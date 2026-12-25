@@ -5,6 +5,8 @@
 
 import { useState } from 'react';
 import { ShieldAlert, Video, AlertTriangle, Bell, Radio, MapPin, CheckCircle2, AlertOctagon, TrendingUp, Calendar, Download, FileText } from 'lucide-react';
+import { BandarLengehTrafficPanel } from './BandarLengehTrafficPanel.tsx';
+import { CitizenHighwayTrafficCenter } from './CitizenHighwayTrafficCenter.tsx';
 
 export function TrafficView() {
   const [alertsEnabled, setAlertsEnabled] = useState(true);
@@ -181,6 +183,12 @@ export function TrafficView() {
         </div>
       )}
 
+      {/* Real-time Firestore crowdsourced highway reporting & automatic Persian voice alerts */}
+      <CitizenHighwayTrafficCenter />
+
+      {/* SQLite-backed Bandar Lengeh Traffic Bill & Vector Layer */}
+      <BandarLengehTrafficPanel />
+
       {/* Advanced Congestion Forecasting Charts Section */}
       <div className="bg-white border border-slate-200 rounded-2xl p-6 space-y-6 shadow-xs">
         <div className="flex flex-wrap items-center justify-between gap-4">
@@ -292,8 +300,8 @@ export function TrafficView() {
         <div className="space-y-3">
           <div className="flex items-center justify-between">
             <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
-              <Radio className="w-4 h-4 text-red-600 animate-pulse" />
-              هشدارهای برخط ترافیک و مخاطرات جاده‌ای (Live Push Alerts)
+              <Radio className="w-4 h-4 text-amber-600" />
+              هشدارهای مرجع محورهای مواصلاتی و دریایی استان
             </h3>
             <span className="text-[11px] font-mono bg-red-100 text-red-800 px-2.5 py-0.5 rounded-full font-bold">
               {activeAlerts.length} هشدار فعال

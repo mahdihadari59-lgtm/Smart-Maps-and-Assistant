@@ -6,7 +6,8 @@ import { fileURLToPath } from 'node:url';
 import { createServer as createViteServer } from 'vite';
 import { adminAuth } from './src/lib/firebase-admin.ts';
 import { getOrCreateUser } from './src/db/users.ts';
-import { requireAuth, type AuthRequest } from './src/middleware/auth.ts';
+import { requireAuth, requireVerifiedUser, type AuthRequest } from './src/middleware/auth.ts';
+import { getLiveWeatherForCoord } from './src/lib/weatherService.ts';
 import {
   createGeoRecordForUser,
   deleteGeoRecordForUser,
@@ -40,12 +41,19 @@ import {
   buildBandariJsonlDataset,
 } from './src/data/bandariLexicon.ts';
 import {
+  getBandarLengehTrafficFromDb,
   getBandariDbStats,
   getDialectLearningFromDb,
+  getSqliteDiagnostics,
   retrieveBandariDbContext,
   searchBandariPhrasesDb,
   searchBandariVocabularyDb,
+  syncAndOptimizeSqliteDb,
 } from './src/db/bandariSqlite.ts';
+import {
+  getPostgresDiagnostics,
+  optimizeAndSyncPostgres,
+} from './src/db/dbMaintenance.ts';
 import {
   resolveDriverShortcut,
   type DriverShortcutActionType,
@@ -102,12 +110,153 @@ async function resolveRoutingDataset(
   }));
 }
 
+function createRateLimiter(options: { windowMs: number; max: number }) {
+  const hits = new Map<string, number[]>();
+  const { windowMs, max } = options;
+
+  return (req: express.Request, res: express.Response, next: express.NextFunction) => {
+    const now = Date.now();
+    const key = req.ip || req.socket.remoteAddress || 'unknown';
+    const prev = (hits.get(key) ?? []).filter((ts) => now - ts < windowMs);
+    if (prev.length >= max) {
+      res.status(429).json({ error: 'Too many requests. Please wait a moment and try again.' });
+      return;
+    }
+    prev.push(now);
+    hits.set(key, prev);
+    // Keep map bounded in memory
+    if (hits.size > 500) {
+      for (const [k, list] of hits.entries()) {
+        const fresh = list.filter((ts) => now - ts < windowMs);
+        if (fresh.length === 0) hits.delete(k);
+        else hits.set(k, fresh);
+      }
+    }
+    next();
+  };
+}
+
+function isAllowedLoopbackUrl(rawUrl: string): boolean {
+  try {
+    const parsed = new URL(rawUrl);
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return false;
+    return parsed.hostname === '127.0.0.1' || parsed.hostname === 'localhost' || parsed.hostname === '::1';
+  } catch {
+    return false;
+  }
+}
+
 async function startServer() {
   const app = express();
+  app.disable('x-powered-by');
+  app.set('trust proxy', 1);
+
+  // Baseline security headers (intentionally omitting X-Frame-Options for AI Studio iframe preview)
+  app.use((_req, res, next) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+    res.setHeader(
+      'Permissions-Policy',
+      'camera=(), payment=(), usb=(), geolocation=(self), microphone=(self)'
+    );
+    next();
+  });
+
   app.use(express.json({ limit: '12mb' }));
+
+  const aiRateLimit = createRateLimiter({ windowMs: 60_000, max: 30 });
+  const weatherRateLimit = createRateLimiter({ windowMs: 60_000, max: 60 });
+  const dbMaintenanceRateLimit = createRateLimiter({ windowMs: 60_000, max: 10 });
 
   app.get('/api/health', (_req, res) => {
     res.json({ ok: true });
+  });
+
+  app.get('/api/database/status', weatherRateLimit, async (_req, res) => {
+    try {
+      const sqlite = getSqliteDiagnostics();
+      const postgres = await getPostgresDiagnostics();
+      const lengeh = getBandarLengehTrafficFromDb();
+      res.setHeader('Cache-Control', 'no-store');
+      res.json({
+        ok: true,
+        checkedAt: new Date().toISOString(),
+        sqlite,
+        postgres,
+        bandarLengehSummary: lengeh.summary,
+      });
+    } catch {
+      res.status(500).json({ error: 'خطا در خواندن وضعیت پایگاه‌های داده.' });
+    }
+  });
+
+  app.post(
+    '/api/database/sync-optimize',
+    dbMaintenanceRateLimit,
+    requireAuth,
+    requireVerifiedUser,
+    async (req: AuthRequest, res) => {
+      try {
+        const sqliteResult = syncAndOptimizeSqliteDb();
+        const pgResult = await optimizeAndSyncPostgres(req.dbUser?.id);
+        const lengeh = getBandarLengehTrafficFromDb();
+        res.json({
+          ok: true,
+          optimizedAt: sqliteResult.optimizedAt,
+          sqlite: sqliteResult.diagnostics,
+          postgres: pgResult.diagnostics,
+          insertedBandarLengehPois: pgResult.insertedBandarLengehPois,
+          createdPostgresIndexes: pgResult.createdIndexes,
+          bandarLengehSummary: lengeh.summary,
+        });
+      } catch {
+        res.status(500).json({ error: 'خطا در همگام‌سازی و بهینه‌سازی پایگاه داده.' });
+      }
+    }
+  );
+
+  app.get('/api/traffic/bandar-lengeh', weatherRateLimit, (req, res) => {
+    try {
+      const payload = getBandarLengehTrafficFromDb();
+      const rawZone = typeof req.query.zone === 'string' ? req.query.zone.trim().slice(0, 40) : '';
+      const rawQuery = typeof req.query.q === 'string' ? req.query.q.trim().slice(0, 80) : '';
+
+      const corridors = payload.corridors.filter((c) => {
+        if (rawZone && rawZone !== 'all' && c.zoneType !== rawZone) return false;
+        if (rawQuery && !c.nameFa.includes(rawQuery) && !c.code.toLowerCase().includes(rawQuery.toLowerCase())) {
+          return false;
+        }
+        return true;
+      });
+
+      res.setHeader('Cache-Control', 'public, max-age=120');
+      res.json({
+        ...payload,
+        corridors,
+      });
+    } catch {
+      res.status(500).json({ error: 'خطا در دریافت لایحه و لایه ترافیکی بندرلنگه.' });
+    }
+  });
+
+  app.get('/api/weather/live', weatherRateLimit, async (req, res) => {
+    const rawLat = req.query.lat !== undefined ? Number(req.query.lat) : 27.1832;
+    const rawLon = req.query.lon !== undefined ? Number(req.query.lon) : 56.2666;
+    const city = typeof req.query.city === 'string' ? req.query.city.slice(0, 60) : 'بندرعباس';
+
+    const check = validateCoordinates(rawLat, rawLon);
+    if (!check.valid) {
+      res.status(400).json({ error: check.error });
+      return;
+    }
+
+    try {
+      const payload = await getLiveWeatherForCoord(rawLat, rawLon, city);
+      res.setHeader('Cache-Control', 'public, max-age=300');
+      res.json(payload);
+    } catch {
+      res.status(502).json({ error: 'Unable to retrieve weather telemetry.' });
+    }
   });
 
   app.get('/api/settings/config', (_req, res) => {
@@ -137,7 +286,7 @@ async function startServer() {
     });
   });
 
-  app.post('/api/settings/voice', (req, res) => {
+  app.post('/api/settings/voice', requireAuth, requireVerifiedUser, (req, res) => {
     const body = req.body ?? {};
     const {
       liveEnabled,
@@ -228,14 +377,11 @@ async function startServer() {
     });
   });
 
-  app.post('/api/settings/key', (req, res) => {
-    const { apiKey } = req.body ?? {};
-    if (typeof apiKey !== 'string' || apiKey.trim().length < 8) {
-      res.status(400).json({ error: 'Valid API key string is required.' });
-      return;
-    }
-    process.env.GEMINI_API_KEY = apiKey.trim();
-    res.json({ success: true, message: 'Gemini API key updated successfully in backend environment.' });
+  app.post('/api/settings/key', (_req, res) => {
+    res.status(403).json({
+      error:
+        'Runtime API key mutation is disabled for security. Configure GEMINI_API_KEY in server environment secrets.',
+    });
   });
 
   // =========================================================================
@@ -246,7 +392,7 @@ async function startServer() {
     res.json(getElevenLabsConfig());
   });
 
-  app.post('/api/settings/elevenlabs', (req, res) => {
+  app.post('/api/settings/elevenlabs', requireAuth, requireVerifiedUser, (req, res) => {
     const { voiceId, modelId, stability, similarityBoost, timeoutMs } =
       (req.body ?? {}) as Record<string, unknown>;
 
@@ -310,7 +456,7 @@ async function startServer() {
     }
   });
 
-  app.post('/api/tts/elevenlabs', async (req, res) => {
+  app.post('/api/tts/elevenlabs', aiRateLimit, async (req, res) => {
     try {
       const { text, voiceId, modelId, stability, similarityBoost } =
         (req.body ?? {}) as Record<string, unknown>;
@@ -340,7 +486,7 @@ async function startServer() {
     }
   });
 
-  app.post('/api/tts/persian', async (req, res) => {
+  app.post('/api/tts/persian', aiRateLimit, async (req, res) => {
     try {
       const { text, voice, style, language } = (req.body ?? {}) as Record<string, unknown>;
       if (typeof text !== 'string' || text.trim().length === 0) {
@@ -399,9 +545,9 @@ async function startServer() {
 
   app.get('/api/dialect/learn', (req, res) => {
     try {
-      const q = typeof req.query.q === 'string' ? req.query.q : '';
-      const category = typeof req.query.category === 'string' ? req.query.category : '';
-      const dialect = typeof req.query.dialect === 'string' ? req.query.dialect : '';
+      const q = typeof req.query.q === 'string' ? req.query.q.slice(0, 120) : '';
+      const category = typeof req.query.category === 'string' ? req.query.category.slice(0, 80) : '';
+      const dialect = typeof req.query.dialect === 'string' ? req.query.dialect.slice(0, 80) : '';
       const rawLimit = Number(req.query.limit ?? 30);
       const limit = Number.isFinite(rawLimit) ? Math.max(6, Math.min(Math.round(rawLimit), 120)) : 30;
       const bundle = getDialectLearningFromDb({ query: q, category, dialect, limit });
@@ -413,9 +559,9 @@ async function startServer() {
   });
 
   app.get('/api/dialect/search', (req, res) => {
-    const q = typeof req.query.q === 'string' ? req.query.q : '';
-    const category = typeof req.query.category === 'string' ? req.query.category : '';
-    const dialect = typeof req.query.dialect === 'string' ? req.query.dialect : '';
+    const q = typeof req.query.q === 'string' ? req.query.q.slice(0, 120) : '';
+    const category = typeof req.query.category === 'string' ? req.query.category.slice(0, 80) : '';
+    const dialect = typeof req.query.dialect === 'string' ? req.query.dialect.slice(0, 80) : '';
     const rawLimit = Number(req.query.limit ?? 60);
     const limit = Number.isFinite(rawLimit) ? Math.max(1, Math.min(Math.round(rawLimit), 500)) : 60;
 
@@ -431,7 +577,7 @@ async function startServer() {
     });
   });
 
-  app.post('/api/dialect/translate', async (req, res) => {
+  app.post('/api/dialect/translate', aiRateLimit, async (req, res) => {
     const { text, direction } = (req.body ?? {}) as Record<string, unknown>;
     if (typeof text !== 'string' || text.trim().length === 0) {
       res.status(400).json({ error: 'Translation text is required.' });
@@ -583,15 +729,31 @@ async function startServer() {
     }
   });
 
-  app.post('/api/local-knowledge/answer', async (req, res) => {
+  app.post('/api/local-knowledge/answer', aiRateLimit, async (req, res) => {
     const endpoint =
       process.env.LOCAL_KNOWLEDGE_API_URL ??
       'http://127.0.0.1:8000/api/knowledge/answer';
+    if (!isAllowedLoopbackUrl(endpoint)) {
+      res.status(400).json({ error: 'LOCAL_KNOWLEDGE_API_URL must target a loopback host.' });
+      return;
+    }
+
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    const sanitizedPayload = {
+      question: typeof body.question === 'string' ? body.question.trim().slice(0, 1000) : '',
+      query: typeof body.query === 'string' ? body.query.trim().slice(0, 1000) : '',
+      context: typeof body.context === 'string' ? body.context.slice(0, 2000) : undefined,
+      limit:
+        typeof body.limit === 'number' && Number.isFinite(body.limit)
+          ? Math.max(1, Math.min(Math.round(body.limit), 20))
+          : 5,
+    };
+
     try {
       const response = await fetch(endpoint, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(req.body ?? {}),
+        body: JSON.stringify(sanitizedPayload),
         signal: AbortSignal.timeout(20000),
       });
       const payload: unknown = await response.json();
@@ -635,17 +797,23 @@ async function startServer() {
         return;
       }
 
-      const cleanName = typeof name === 'string' && name.trim().length > 0 ? name.trim() : 'بدون نام';
+      const cleanName =
+        typeof name === 'string' && name.trim().length > 0
+          ? name.trim().slice(0, 120)
+          : 'بدون نام';
       const status: GeoStatus = isUnnamedRecord(cleanName) ? 'unnamed' : 'manual';
 
       const created = await createGeoRecordForUser(req.dbUser!.id, {
         tableName,
         name: cleanName,
-        address: typeof address === 'string' ? address.trim() : '',
-        description: typeof description === 'string' ? description.trim() : '',
+        address: typeof address === 'string' ? address.trim().slice(0, 240) : '',
+        description: typeof description === 'string' ? description.trim().slice(0, 500) : '',
         lat: numLat,
         lon: numLon,
-        city: typeof city === 'string' && city.trim().length > 0 ? city.trim() : 'بندرعباس',
+        city:
+          typeof city === 'string' && city.trim().length > 0
+            ? city.trim().slice(0, 60)
+            : 'بندرعباس',
         status,
       });
 
@@ -665,15 +833,15 @@ async function startServer() {
       }
 
       const { name, address, description, city } = req.body ?? {};
-      const cleanName = typeof name === 'string' ? name.trim() : undefined;
+      const cleanName = typeof name === 'string' ? name.trim().slice(0, 120) : undefined;
       const status: GeoStatus | undefined =
         cleanName !== undefined ? (isUnnamedRecord(cleanName) ? 'unnamed' : 'manual') : undefined;
 
       const updated = await updateGeoRecordForUser(req.dbUser!.id, recordId, {
         name: cleanName !== undefined ? cleanName || 'بدون نام' : undefined,
-        address: typeof address === 'string' ? address.trim() : undefined,
-        description: typeof description === 'string' ? description.trim() : undefined,
-        city: typeof city === 'string' ? city.trim() : undefined,
+        address: typeof address === 'string' ? address.trim().slice(0, 240) : undefined,
+        description: typeof description === 'string' ? description.trim().slice(0, 500) : undefined,
+        city: typeof city === 'string' ? city.trim().slice(0, 60) : undefined,
         status,
       });
 
@@ -787,7 +955,7 @@ async function startServer() {
   // Native Database-Driven Intelligent Routing RAG Endpoint
   // =========================================================================
 
-  app.post('/api/routing/plan', async (req, res) => {
+  app.post('/api/routing/plan', aiRateLimit, async (req, res) => {
     try {
       const {
         originLat,
@@ -879,11 +1047,15 @@ async function startServer() {
   // Multi-Turn Gemini Chatbot & Audio Transcription Endpoints
   // =========================================================================
 
-  app.post('/api/chat', async (req, res) => {
+  app.post('/api/chat', aiRateLimit, async (req, res) => {
     try {
       const { model, history, message, dbContext } = req.body ?? {};
       if (typeof message !== 'string' || message.trim().length === 0) {
         res.status(400).json({ error: 'Chat message is required.' });
+        return;
+      }
+      if (message.length > 2000) {
+        res.status(400).json({ error: 'Chat message exceeds 2000 characters.' });
         return;
       }
 
@@ -918,7 +1090,7 @@ async function startServer() {
     }
   });
 
-  app.post('/api/audio/transcribe', async (req, res) => {
+  app.post('/api/audio/transcribe', aiRateLimit, async (req, res) => {
     try {
       const { audioBase64, mimeType } = req.body ?? {};
       if (typeof audioBase64 !== 'string' || audioBase64.length < 16) {
@@ -953,7 +1125,7 @@ async function startServer() {
   // Stateless Gemini Maps Grounding Endpoints (no Cloud SQL access)
   // =========================================================================
 
-  app.post('/api/grounding/reverse-geocode', async (req, res) => {
+  app.post('/api/grounding/reverse-geocode', aiRateLimit, async (req, res) => {
     try {
       const { lat, lon, tableName } = req.body ?? {};
       const numLat = Number(lat);
@@ -974,11 +1146,15 @@ async function startServer() {
     }
   });
 
-  app.post('/api/grounding/ask', async (req, res) => {
+  app.post('/api/grounding/ask', aiRateLimit, async (req, res) => {
     try {
       const { query, lat, lon, contextSummary } = req.body ?? {};
       if (typeof query !== 'string' || query.trim().length === 0) {
         res.status(400).json({ error: 'Query text is required.' });
+        return;
+      }
+      if (query.length > 500) {
+        res.status(400).json({ error: 'Query exceeds 500 characters.' });
         return;
       }
 
@@ -1053,7 +1229,7 @@ async function startServer() {
       res.setHeader('Content-Type', 'application/json; charset=utf-8');
       res.sendFile(path.join(distPath, '.well-known', 'assetlinks.json'));
     });
-    app.use(express.static(distPath, { dotfiles: 'allow' }));
+    app.use(express.static(distPath, { dotfiles: 'ignore' }));
     app.get('*', (_req, res) => {
       res.sendFile(path.join(distPath, 'index.html'));
     });

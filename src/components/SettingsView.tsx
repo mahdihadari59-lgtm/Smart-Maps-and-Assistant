@@ -26,6 +26,7 @@ import {
   Volume2,
 } from 'lucide-react';
 import type { User as FirebaseUser } from 'firebase/auth';
+import { useAuth } from '../context/AuthContext.tsx';
 
 interface SettingsViewProps {
   user: FirebaseUser | null;
@@ -56,9 +57,7 @@ export function SettingsView({
   onSignOut,
   onResetDemo,
 }: SettingsViewProps) {
-  const [apiKeyInput, setApiKeyInput] = useState('');
-  const [apiKeyStatus, setApiKeyStatus] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
-  const [savingKey, setSavingKey] = useState(false);
+  const { getFreshToken } = useAuth();
   const [copiedCmd, setCopiedCmd] = useState(false);
 
   // Voice Assistants Environment Configuration
@@ -101,9 +100,21 @@ export function SettingsView({
     setSavingVoice(true);
     setVoiceStatus(null);
     try {
+      const token = await getFreshToken();
+      if (!token) {
+        setVoiceStatus({
+          type: 'err',
+          text: 'برای ذخیره تنظیمات سرور، ابتدا با حساب گوگل تأییدشده وارد شوید.',
+        });
+        setSavingVoice(false);
+        return;
+      }
       const res = await fetch('/api/settings/voice', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
         body: JSON.stringify({
           liveEnabled: voiceCfg.liveEnabled,
           liveModel: voiceCfg.liveModel,
@@ -223,9 +234,21 @@ VITE_VOICE_LIVE_WS_PATH=${voiceCfg.wsPath}`;
     setSavingEleven(true);
     setElevenStatus(null);
     try {
+      const token = await getFreshToken();
+      if (!token) {
+        setElevenStatus({
+          type: 'err',
+          text: 'برای ذخیره تنظیمات ElevenLabs، ابتدا با حساب گوگل تأییدشده وارد شوید.',
+        });
+        setSavingEleven(false);
+        return;
+      }
       const res = await fetch('/api/settings/elevenlabs', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
         body: JSON.stringify({
           voiceId: elevenCfg.voiceId.trim(),
           modelId: elevenCfg.modelId,
@@ -310,33 +333,6 @@ ELEVENLABS_TIMEOUT_MS=${elevenCfg.timeoutMs}`;
       setTimeout(() => setCopiedElevenEnv(false), 2000);
     } catch {
       setCopiedElevenEnv(false);
-    }
-  };
-
-  const handleSaveApiKey = async () => {
-    if (!apiKeyInput.trim()) {
-      setApiKeyStatus({ type: 'err', text: 'لطفاً یک کلید معتبر وارد کنید.' });
-      return;
-    }
-    setSavingKey(true);
-    setApiKeyStatus(null);
-    try {
-      const res = await fetch('/api/settings/key', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ apiKey: apiKeyInput.trim() }),
-      });
-      const data = await res.json();
-      if (res.ok) {
-        setApiKeyStatus({ type: 'ok', text: 'کلید API با موفقیت در بک‌اند ذخیره و فعال شد.' });
-        setApiKeyInput('');
-      } else {
-        setApiKeyStatus({ type: 'err', text: data.error || 'خطا در ذخیره کلید API' });
-      }
-    } catch {
-      setApiKeyStatus({ type: 'err', text: 'خطای ارتباطی با سرور.' });
-    } finally {
-      setSavingKey(false);
     }
   };
 
@@ -624,40 +620,22 @@ ELEVENLABS_TIMEOUT_MS=${elevenCfg.timeoutMs}`;
         </p>
 
         <div className="space-y-4">
-          <div className="p-4 bg-slate-50 rounded-xl border border-slate-100 space-y-3">
-            <label htmlFor="apiKeyInput" className="block text-xs font-bold text-slate-700">
-              کلید اتصال Gemini API (ذخیره در متغیر محیطی بک‌اند):
-            </label>
-            <div className="flex gap-2">
-              <input
-                type="password"
-                id="apiKeyInput"
-                value={apiKeyInput}
-                onChange={(e) => setApiKeyInput(e.target.value)}
-                placeholder="لطفاً کلید API خود را وارد کنید (AIzaSy...)"
-                className="flex-1 text-xs font-mono bg-white border border-slate-300 rounded-xl px-3 py-2 text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-500"
-              />
-              <button
-                type="button"
-                disabled={savingKey}
-                onClick={handleSaveApiKey}
-                className="px-4 py-2 bg-teal-600 hover:bg-teal-700 disabled:opacity-50 text-white text-xs font-semibold rounded-xl transition shadow-xs cursor-pointer"
-              >
-                {savingKey ? 'در حال ذخیره...' : 'ذخیره و تست کلید'}
-              </button>
-            </div>
-            {apiKeyStatus && (
-              <div
-                role="status"
-                className={`text-xs px-3 py-2 rounded-lg border ${
-                  apiKeyStatus.type === 'ok'
-                    ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
-                    : 'bg-rose-50 text-rose-800 border-rose-200'
+          <div className="p-4 bg-slate-50 rounded-xl border border-slate-100 space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="text-xs font-bold text-slate-700">
+                مدیریت امن کلید اتصال هوش مصنوعی (Server-Side Secrets)
+              </div>
+              <span
+                className={`text-xs font-semibold ${
+                  voiceCfg.geminiConfigured ? 'text-emerald-700' : 'text-amber-800'
                 }`}
               >
-                {apiKeyStatus.text}
-              </div>
-            )}
+                {voiceCfg.geminiConfigured ? 'فعال روی سرور' : 'تنظیم‌نشده روی سرور'}
+              </span>
+            </div>
+            <p className="text-xs text-slate-600 leading-relaxed">
+              برای حفظ امنیت، ورود کلید API در مرورگر غیرفعال است. کلیدهای محرمانه تنها از طریق متغیرهای محیطی امن سرور (<span className="font-mono">Secrets / .env</span>) مدیریت می‌شوند و هرگز به کلاینت ارسال نمی‌شوند.
+            </p>
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">

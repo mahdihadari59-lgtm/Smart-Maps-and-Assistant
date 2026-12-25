@@ -3,42 +3,101 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import { INITIAL_HORMOZGAN_RECORDS } from './data/hormozganSeed.ts';
 import { useAuth } from './context/AuthContext.tsx';
-import { computeDatasetMetrics, isUnnamedRecord } from './utils/geoRules.ts';
+import { isUnnamedRecord } from './utils/geoRules.ts';
 import { saveOfflineDatabaseCache, loadOfflineDatabaseCache } from './utils/offlineCache.ts';
 import { TopBar, type WorkspaceTab } from './components/TopBar.tsx';
-import { HormozganMap } from './components/HormozganMap.tsx';
-import { PoiTable, type StatusFilter, type TableFilter } from './components/PoiTable.tsx';
-import { PoiInspector } from './components/PoiInspector.tsx';
-import { BatchEnrichView } from './components/BatchEnrichView.tsx';
-import { RoutingAssistantView } from './components/RoutingAssistantView.tsx';
-import { VoiceStudioView } from './components/VoiceStudioView.tsx';
-import { AnalyticsDashboard } from './components/AnalyticsDashboard.tsx';
-import { DashboardView } from './components/DashboardView.tsx';
-import { DrivingView } from './components/DrivingView.tsx';
-import { LiveGpsRoutingView } from './components/LiveGpsRoutingView.tsx';
-import { TrafficView } from './components/TrafficView.tsx';
-import { RoadsView } from './components/RoadsView.tsx';
-import { GraphView } from './components/GraphView.tsx';
-import { PipelineView } from './components/PipelineView.tsx';
-import { TourismView } from './components/TourismView.tsx';
-import { CultureView } from './components/CultureView.tsx';
-import { BusinessView } from './components/BusinessView.tsx';
-import { DatabaseView } from './components/DatabaseView.tsx';
-import { SettingsView } from './components/SettingsView.tsx';
-import { CountiesKnowledgeView } from './components/CountiesKnowledgeView.tsx';
-import { NeighborhoodView } from './components/NeighborhoodView.tsx';
-import { TranslatorView } from './components/TranslatorView.tsx';
-import { PremiumView } from './components/PremiumView.tsx';
-import { WeatherForecastView } from './components/WeatherForecastView.tsx';
-import { EmergencyView } from './components/EmergencyView.tsx';
+import { BottomBar } from './components/BottomBar.tsx';
+import { QuickSideToolbox } from './components/QuickSideToolbox.tsx';
 import { PwaInstallBanner } from './components/PwaInstallBanner.tsx';
 import { AddPoiModal } from './components/AddPoiModal.tsx';
 import { PopupModalManager } from './components/PopupModalManager.tsx';
 import { FloatingVoiceRecorder } from './components/FloatingVoiceRecorder.tsx';
 import { subscribeActiveVoiceReports } from './lib/voiceReports.ts';
+import type { StatusFilter, TableFilter } from './components/PoiTable.tsx';
+
+const HormozganMap = lazy(() =>
+  import('./components/HormozganMap.tsx').then((m) => ({ default: m.HormozganMap }))
+);
+const PoiTable = lazy(() =>
+  import('./components/PoiTable.tsx').then((m) => ({ default: m.PoiTable }))
+);
+const PoiInspector = lazy(() =>
+  import('./components/PoiInspector.tsx').then((m) => ({ default: m.PoiInspector }))
+);
+const BatchEnrichView = lazy(() =>
+  import('./components/BatchEnrichView.tsx').then((m) => ({ default: m.BatchEnrichView }))
+);
+const RoutingAssistantView = lazy(() =>
+  import('./components/RoutingAssistantView.tsx').then((m) => ({ default: m.RoutingAssistantView }))
+);
+const VoiceStudioView = lazy(() =>
+  import('./components/VoiceStudioView.tsx').then((m) => ({ default: m.VoiceStudioView }))
+);
+const AnalyticsDashboard = lazy(() =>
+  import('./components/AnalyticsDashboard.tsx').then((m) => ({ default: m.AnalyticsDashboard }))
+);
+const DashboardView = lazy(() =>
+  import('./components/DashboardView.tsx').then((m) => ({ default: m.DashboardView }))
+);
+const DrivingView = lazy(() =>
+  import('./components/DrivingView.tsx').then((m) => ({ default: m.DrivingView }))
+);
+const LiveGpsRoutingView = lazy(() =>
+  import('./components/LiveGpsRoutingView.tsx').then((m) => ({ default: m.LiveGpsRoutingView }))
+);
+const TrafficView = lazy(() =>
+  import('./components/TrafficView.tsx').then((m) => ({ default: m.TrafficView }))
+);
+const VoiceIncidentReportView = lazy(() =>
+  import('./components/VoiceIncidentReportView.tsx').then((m) => ({
+    default: m.VoiceIncidentReportView,
+  }))
+);
+const RoadsView = lazy(() =>
+  import('./components/RoadsView.tsx').then((m) => ({ default: m.RoadsView }))
+);
+const GraphView = lazy(() =>
+  import('./components/GraphView.tsx').then((m) => ({ default: m.GraphView }))
+);
+const PipelineView = lazy(() =>
+  import('./components/PipelineView.tsx').then((m) => ({ default: m.PipelineView }))
+);
+const TourismView = lazy(() =>
+  import('./components/TourismView.tsx').then((m) => ({ default: m.TourismView }))
+);
+const CultureView = lazy(() =>
+  import('./components/CultureView.tsx').then((m) => ({ default: m.CultureView }))
+);
+const BusinessView = lazy(() =>
+  import('./components/BusinessView.tsx').then((m) => ({ default: m.BusinessView }))
+);
+const DatabaseView = lazy(() =>
+  import('./components/DatabaseView.tsx').then((m) => ({ default: m.DatabaseView }))
+);
+const SettingsView = lazy(() =>
+  import('./components/SettingsView.tsx').then((m) => ({ default: m.SettingsView }))
+);
+const CountiesKnowledgeView = lazy(() =>
+  import('./components/CountiesKnowledgeView.tsx').then((m) => ({ default: m.CountiesKnowledgeView }))
+);
+const NeighborhoodView = lazy(() =>
+  import('./components/NeighborhoodView.tsx').then((m) => ({ default: m.NeighborhoodView }))
+);
+const TranslatorView = lazy(() =>
+  import('./components/TranslatorView.tsx').then((m) => ({ default: m.TranslatorView }))
+);
+const PremiumView = lazy(() =>
+  import('./components/PremiumView.tsx').then((m) => ({ default: m.PremiumView }))
+);
+const WeatherForecastView = lazy(() =>
+  import('./components/WeatherForecastView.tsx').then((m) => ({ default: m.WeatherForecastView }))
+);
+const EmergencyView = lazy(() =>
+  import('./components/EmergencyView.tsx').then((m) => ({ default: m.EmergencyView }))
+);
 import type { VoiceReport } from './types/voiceReport.ts';
 import type {
   ChatMessage,
@@ -67,7 +126,7 @@ export default function App() {
     const tabParam = new URLSearchParams(window.location.search).get('tab');
     const validTabs: WorkspaceTab[] = [
       'dashboard', 'emergency', 'weather', 'neighborhoods', 'translator', 'premium',
-      'ai', 'driving', 'gps-route', 'workbench', 'traffic', 'roads', 'graph',
+      'ai', 'driving', 'gps-route', 'workbench', 'traffic', 'voice-reports', 'roads', 'graph',
       'pipeline', 'tourism', 'culture', 'business', 'analytics', 'database',
       'batch', 'voice', 'counties', 'settings',
     ];
@@ -99,6 +158,7 @@ export default function App() {
   const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
   const [chatDraft, setChatDraft] = useState('');
   const [pendingRoutingGoal, setPendingRoutingGoal] = useState('');
+  const [toolboxOpen, setToolboxOpen] = useState(false);
 
   // Global real-time Firestore voice reports (single shared listener)
   const [voiceReports, setVoiceReports] = useState<VoiceReport[]>([]);
@@ -218,8 +278,6 @@ export default function App() {
     () => records.find((r) => r.id === selectedId) ?? null,
     [records, selectedId]
   );
-
-  const metrics = useMemo(() => computeDatasetMetrics(records), [records]);
 
   const handleEnrichRecord = async (record: GeoRecord) => {
     setEnrichingId(record.id);
@@ -478,7 +536,7 @@ export default function App() {
       />
       <PwaInstallBanner />
 
-      <main className="flex-1 max-w-[1520px] w-full mx-auto px-4 sm:px-6 py-6 space-y-6">
+      <main className="flex-1 max-w-[1520px] w-full mx-auto px-4 sm:px-6 pt-6 pb-24 space-y-6">
         {(authError || dataError) && (
           <div
             role="alert"
@@ -488,6 +546,13 @@ export default function App() {
           </div>
         )}
 
+        <Suspense
+          fallback={
+            <div className="bg-white border border-slate-200 rounded-2xl p-8 text-center text-sm text-slate-500">
+              در حال بارگذاری بخش...
+            </div>
+          }
+        >
         {dataLoading ? (
           <div className="bg-white border border-slate-200 rounded-2xl p-8 text-center text-sm text-slate-500">
             در حال بارگذاری اطلاعات ژئواسپاشال و پایگاه داده هرمزگان...
@@ -517,6 +582,22 @@ export default function App() {
           <LiveGpsRoutingView records={records} />
         ) : activeTab === 'traffic' ? (
           <TrafficView />
+        ) : activeTab === 'voice-reports' ? (
+          <VoiceIncidentReportView
+            voiceReports={voiceReports}
+            loading={voiceLoading}
+            error={voiceError}
+            onFocusVoiceOnMap={(report) => {
+              setFocusVoiceTarget({
+                id: report.id,
+                lat: report.lat,
+                lon: report.lon,
+                nonce: Date.now(),
+              });
+              setActiveTab('workbench');
+            }}
+            onOpenTrafficCenter={() => setActiveTab('traffic')}
+          />
         ) : activeTab === 'roads' ? (
           <RoadsView />
         ) : activeTab === 'graph' ? (
@@ -628,6 +709,7 @@ export default function App() {
             }}
           />
         )}
+        </Suspense>
       </main>
 
       <AddPoiModal
@@ -651,6 +733,19 @@ export default function App() {
           });
           setActiveTab('workbench');
         }}
+      />
+      <QuickSideToolbox
+        open={toolboxOpen}
+        activeTab={activeTab}
+        onToggle={() => setToolboxOpen((prev) => !prev)}
+        onClose={() => setToolboxOpen(false)}
+        onSelectTab={setActiveTab}
+      />
+      <BottomBar
+        activeTab={activeTab}
+        toolboxOpen={toolboxOpen}
+        onSelectTab={setActiveTab}
+        onToggleToolbox={() => setToolboxOpen((prev) => !prev)}
       />
     </div>
   );

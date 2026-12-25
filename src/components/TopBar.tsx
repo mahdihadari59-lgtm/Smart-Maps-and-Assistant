@@ -18,6 +18,7 @@ export type WorkspaceTab =
   | 'gps-route'
   | 'workbench'
   | 'traffic'
+  | 'voice-reports'
   | 'roads'
   | 'graph'
   | 'pipeline'
@@ -60,6 +61,7 @@ export function TopBar({
     { id: 'driving', label: 'دستیار راننده' },
     { id: 'workbench', label: 'نقشه و ژئواینتلیجنس' },
     { id: 'traffic', label: 'ترافیک شهری' },
+    { id: 'voice-reports', label: 'گزارش صوتی جاده', badge: 'REC' },
     { id: 'roads', label: 'شبکه خیابان‌ها' },
     { id: 'graph', label: 'گراف دانش' },
     { id: 'pipeline', label: 'جمع‌آوری خودکار' },

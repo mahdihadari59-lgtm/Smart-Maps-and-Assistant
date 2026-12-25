@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import {
   AlertTriangle,
   Ban,
@@ -18,6 +18,8 @@ import {
   Siren,
   ThumbsUp,
   Trash2,
+  Volume2,
+  VolumeX,
   X,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext.tsx';
@@ -27,6 +29,12 @@ import {
   deleteTrafficReport,
   resolveTrafficReport,
 } from '../lib/trafficReports.ts';
+import { HORMOZGAN_HIGHWAYS } from '../data/hormozganHighways.ts';
+import {
+  shouldTriggerVoiceAlert,
+  speakTrafficAlert,
+  stopTrafficAlertSpeech,
+} from '../utils/trafficVoiceAlerts.ts';
 import {
   TRAFFIC_REPORT_BOUNDS,
   TRAFFIC_REPORT_TYPE_META,
@@ -61,9 +69,7 @@ const SEVERITIES: TrafficReportSeverity[] = ['low', 'medium', 'high', 'critical'
 
 const QUICK_CITIES = [
   'بندرعباس',
-  'بندرعباس - میناب',
-  'بلوار پیامبر اعظم',
-  'اسکله شهید رجایی',
+  ...HORMOZGAN_HIGHWAYS.map((h) => h.nameFa),
   'قشم',
   'کیش',
   'بندرلنگه',
@@ -103,6 +109,41 @@ export function TrafficReportPanel({
   const [actionBusyId, setActionBusyId] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
   const [feedFilter, setFeedFilter] = useState<'all' | 'crisis_accident' | 'road_closure' | 'speed_trap'>('all');
+  const [autoVoice, setAutoVoice] = useState(true);
+  const [speakingId, setSpeakingId] = useState<string | null>(null);
+  const initializedRef = useRef(false);
+  const seenReportIdsRef = useRef<Set<string>>(new Set());
+
+  useEffect(() => {
+    if (loading) return;
+    if (!initializedRef.current) {
+      initializedRef.current = true;
+      reports.forEach((r) => seenReportIdsRef.current.add(r.id));
+      return;
+    }
+    const fresh: TrafficReport[] = [];
+    for (const r of reports) {
+      if (!seenReportIdsRef.current.has(r.id)) {
+        seenReportIdsRef.current.add(r.id);
+        fresh.push(r);
+      }
+    }
+    if (autoVoice && fresh.length > 0) {
+      const target = fresh.find((r) => shouldTriggerVoiceAlert(r, 'high_critical'));
+      if (target) {
+        setSpeakingId(target.id);
+        void speakTrafficAlert(target, {
+          playChime: true,
+          onEnd: () => setSpeakingId(null),
+          onError: () => setSpeakingId(null),
+        });
+      }
+    }
+  }, [reports, loading, autoVoice]);
+
+  useEffect(() => {
+    return () => stopTrafficAlertSpeech();
+  }, []);
 
   const visibleReports = reports.filter((r) => {
     if (feedFilter === 'all') return true;
@@ -241,19 +282,38 @@ export function TrafficReportPanel({
           </p>
         </div>
 
-        <button
-          type="button"
-          data-testid="open-traffic-report-form"
-          onClick={() => (formOpen ? closeReportForm() : openReportForm())}
-          className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold rounded-xl transition cursor-pointer ${
-            formOpen
-              ? 'bg-slate-200 text-slate-800 hover:bg-slate-300'
-              : 'bg-red-600 text-white hover:bg-red-700 shadow-xs'
-          }`}
-        >
-          {formOpen ? <X className="w-4 h-4" /> : <PlusCircle className="w-4 h-4" />}
-          {formOpen ? 'انصراف از ثبت' : 'ثبت گزارش تصادف / ترافیک'}
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              if (autoVoice) stopTrafficAlertSpeech();
+              setAutoVoice((prev) => !prev);
+            }}
+            className={`inline-flex items-center gap-1 px-2.5 py-2 text-[11px] font-bold rounded-xl border transition cursor-pointer ${
+              autoVoice
+                ? 'bg-emerald-50 text-emerald-800 border-emerald-200 hover:bg-emerald-100'
+                : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-100'
+            }`}
+            title="اعلام صوتی خودکار گزارش‌های جدید سنگین و بحرانی"
+          >
+            {autoVoice ? <Volume2 className="w-3.5 h-3.5" /> : <VolumeX className="w-3.5 h-3.5" />}
+            {autoVoice ? 'هشدار صوتی فعال' : 'هشدار صوتی خاموش'}
+          </button>
+
+          <button
+            type="button"
+            data-testid="open-traffic-report-form"
+            onClick={() => (formOpen ? closeReportForm() : openReportForm())}
+            className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold rounded-xl transition cursor-pointer ${
+              formOpen
+                ? 'bg-slate-200 text-slate-800 hover:bg-slate-300'
+                : 'bg-red-600 text-white hover:bg-red-700 shadow-xs'
+            }`}
+          >
+            {formOpen ? <X className="w-4 h-4" /> : <PlusCircle className="w-4 h-4" />}
+            {formOpen ? 'انصراف از ثبت' : 'ثبت گزارش تصادف / ترافیک'}
+          </button>
+        </div>
       </div>
 
       {feedback && (
@@ -537,6 +597,31 @@ export function TrafficReportPanel({
                     className="flex items-center gap-1.5"
                     onClick={(ev) => ev.stopPropagation()}
                   >
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (speakingId === report.id) {
+                          stopTrafficAlertSpeech();
+                          setSpeakingId(null);
+                        } else {
+                          setSpeakingId(report.id);
+                          void speakTrafficAlert(report, {
+                            playChime: true,
+                            onEnd: () => setSpeakingId(null),
+                            onError: () => setSpeakingId(null),
+                          });
+                        }
+                      }}
+                      className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[10px] font-bold transition cursor-pointer ${
+                        speakingId === report.id
+                          ? 'bg-teal-700 text-white'
+                          : 'bg-slate-100 hover:bg-teal-50 hover:text-teal-800 text-slate-700'
+                      }`}
+                      title="پخش هشدار صوتی فارسی"
+                    >
+                      <Volume2 className="w-3 h-3" />
+                    </button>
+
                     <button
                       type="button"
                       disabled={busy}

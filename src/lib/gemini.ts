@@ -618,7 +618,11 @@ export async function synthesizePersianSpeech(params: {
 
 export function attachLiveVoiceWebSocket(httpServer: HttpServer) {
   const startupCfg = getVoiceRuntimeConfig();
-  const wss = new WebSocketServer({ server: httpServer, path: startupCfg.wsPath });
+  const wss = new WebSocketServer({
+    server: httpServer,
+    path: startupCfg.wsPath,
+    maxPayload: 2 * 1024 * 1024,
+  });
 
   wss.on('connection', async (clientWs: WebSocket, req) => {
     let liveSession: Awaited<ReturnType<GoogleGenAI['live']['connect']>> | null = null;
@@ -716,14 +720,14 @@ export function attachLiveVoiceWebSocket(httpServer: HttpServer) {
     clientWs.on('message', (raw) => {
       if (!liveSession) return;
       try {
-        const msg = JSON.parse(raw.toString()) as { audio?: string; text?: string };
-        if (msg.audio) {
+        const msg = JSON.parse(raw.toString()) as { audio?: unknown; text?: unknown };
+        if (typeof msg.audio === 'string' && msg.audio.length > 0 && msg.audio.length <= 1_500_000) {
           liveSession.sendRealtimeInput({
             audio: { data: msg.audio, mimeType: 'audio/pcm;rate=16000' },
           });
-        } else if (msg.text) {
+        } else if (typeof msg.text === 'string' && msg.text.trim().length > 0) {
           liveSession.sendRealtimeInput({
-            text: msg.text,
+            text: msg.text.trim().slice(0, 2000),
           });
         }
       } catch (err) {
