@@ -7,8 +7,10 @@ import {
   CloudSun,
   Compass,
   Map as MapIcon,
+  Moon,
   Navigation,
   PhoneCall,
+  Sun,
   Wrench,
 } from 'lucide-react';
 import { AnalogClock } from './AnalogClock.tsx';
@@ -19,6 +21,8 @@ interface BottomBarProps {
   toolboxOpen: boolean;
   onSelectTab: (tab: WorkspaceTab) => void;
   onToggleToolbox: () => void;
+  isDarkMode?: boolean;
+  onToggleTheme?: () => void;
 }
 
 export function BottomBar({
@@ -26,6 +30,8 @@ export function BottomBar({
   toolboxOpen,
   onSelectTab,
   onToggleToolbox,
+  isDarkMode = false,
+  onToggleTheme,
 }: BottomBarProps) {
   const quickItems: Array<{
     id: WorkspaceTab;
@@ -90,6 +96,18 @@ export function BottomBar({
           >
             <Compass className="w-4 h-4" />
           </button>
+
+          {onToggleTheme && (
+            <button
+              type="button"
+              onClick={onToggleTheme}
+              aria-label={isDarkMode ? 'تغییر به حالت روشن' : 'تغییر به حالت تاریک'}
+              title={isDarkMode ? 'حالت روشن' : 'حالت تاریک'}
+              className="inline-flex items-center justify-center w-9 h-9 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-amber-300 hover:bg-slate-100 dark:hover:bg-slate-700 transition cursor-pointer"
+            >
+              {isDarkMode ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+            </button>
+          )}
 
           <button
             type="button"

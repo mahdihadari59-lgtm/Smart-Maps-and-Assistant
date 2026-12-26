@@ -4,7 +4,7 @@
  */
 
 import type { User } from 'firebase/auth';
-import { LogOut, Waves, Anchor, Compass } from 'lucide-react';
+import { LogOut, Waves, Anchor, Moon, Sun } from 'lucide-react';
 
 export type WorkspaceTab =
   | 'dashboard'
@@ -39,6 +39,8 @@ interface TopBarProps {
   authLoading: boolean;
   onSignIn: () => void;
   onSignOut: () => void;
+  isDarkMode?: boolean;
+  onToggleTheme?: () => void;
 }
 
 export function TopBar({
@@ -48,6 +50,8 @@ export function TopBar({
   authLoading,
   onSignIn,
   onSignOut,
+  isDarkMode = false,
+  onToggleTheme,
 }: TopBarProps) {
   const tabs: Array<{ id: WorkspaceTab; label: string; badge?: string }> = [
     { id: 'dashboard', label: 'داشبورد هوشمند' },
@@ -129,8 +133,19 @@ export function TopBar({
           })}
         </nav>
 
-        {/* User Auth Section */}
-        <div className="flex items-center gap-3 shrink-0">
+        {/* Theme Toggle & User Auth Section */}
+        <div className="flex items-center gap-2 shrink-0">
+          {onToggleTheme && (
+            <button
+              type="button"
+              onClick={onToggleTheme}
+              aria-label={isDarkMode ? 'تغییر به حالت روشن' : 'تغییر به حالت تاریک'}
+              title={isDarkMode ? 'حالت روشن' : 'حالت تاریک'}
+              className="p-2 rounded-2xl bg-white/10 hover:bg-white/20 border border-white/15 text-cyan-200 transition-colors cursor-pointer"
+            >
+              {isDarkMode ? <Sun className="w-4 h-4 text-amber-300" /> : <Moon className="w-4 h-4 text-cyan-200" />}
+            </button>
+          )}
           {user ? (
             <button
               type="button"

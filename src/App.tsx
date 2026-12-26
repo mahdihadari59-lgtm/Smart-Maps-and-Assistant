@@ -159,6 +159,35 @@ export default function App() {
   const [chatDraft, setChatDraft] = useState('');
   const [pendingRoutingGoal, setPendingRoutingGoal] = useState('');
   const [toolboxOpen, setToolboxOpen] = useState(false);
+  const [isDarkMode, setIsDarkMode] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return false;
+    try {
+      const saved = window.localStorage.getItem('hdp_theme');
+      if (saved === 'dark') return true;
+      if (saved === 'light') return false;
+      return Boolean(window.matchMedia?.('(prefers-color-scheme: dark)').matches);
+    } catch {
+      return false;
+    }
+  });
+
+  useEffect(() => {
+    const root = document.documentElement;
+    if (isDarkMode) {
+      root.classList.add('dark');
+    } else {
+      root.classList.remove('dark');
+    }
+    try {
+      window.localStorage.setItem('hdp_theme', isDarkMode ? 'dark' : 'light');
+    } catch {
+      // Ignore storage failures in restricted contexts
+    }
+  }, [isDarkMode]);
+
+  const toggleTheme = useCallback(() => {
+    setIsDarkMode((prev) => !prev);
+  }, []);
 
   // Global real-time Firestore voice reports (single shared listener)
   const [voiceReports, setVoiceReports] = useState<VoiceReport[]>([]);
@@ -533,6 +562,8 @@ export default function App() {
         authLoading={authLoading}
         onSignIn={signInWithGoogle}
         onSignOut={signOutUser}
+        isDarkMode={isDarkMode}
+        onToggleTheme={toggleTheme}
       />
       <PwaInstallBanner />
 
@@ -605,7 +636,7 @@ export default function App() {
         ) : activeTab === 'pipeline' ? (
           <PipelineView />
         ) : activeTab === 'tourism' ? (
-          <TourismView />
+          <TourismView onOpenBusinessMap={() => setActiveTab('business')} />
         ) : activeTab === 'culture' ? (
           <CultureView />
         ) : activeTab === 'business' ? (
@@ -613,7 +644,7 @@ export default function App() {
         ) : activeTab === 'database' ? (
           <DatabaseView />
         ) : activeTab === 'counties' ? (
-          <CountiesKnowledgeView />
+          <CountiesKnowledgeView onOpenBusinessMap={() => setActiveTab('business')} />
         ) : activeTab === 'settings' ? (
           <SettingsView
             user={user}
@@ -746,6 +777,8 @@ export default function App() {
         toolboxOpen={toolboxOpen}
         onSelectTab={setActiveTab}
         onToggleToolbox={() => setToolboxOpen((prev) => !prev)}
+        isDarkMode={isDarkMode}
+        onToggleTheme={toggleTheme}
       />
     </div>
   );

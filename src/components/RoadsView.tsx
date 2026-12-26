@@ -7,6 +7,7 @@ import { useEffect, useState } from 'react';
 import { Network, Truck, RefreshCw } from 'lucide-react';
 import type { BandarLengehCorridor } from '../data/bandarLengehTrafficPlan.ts';
 import { BandarLengehTrafficPanel } from './BandarLengehTrafficPanel.tsx';
+import { RoadTollsPanel } from './RoadTollsPanel.tsx';
 
 interface RoadRow {
   id: string;
@@ -159,6 +160,9 @@ export function RoadsView() {
           </table>
         </div>
       </div>
+
+      {/* Electronic Road Tolls & Tariff Module */}
+      <RoadTollsPanel />
 
       {/* Compact Bandar Lengeh Map Layer */}
       <BandarLengehTrafficPanel compact />

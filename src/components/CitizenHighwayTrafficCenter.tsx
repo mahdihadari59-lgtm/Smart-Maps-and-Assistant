@@ -10,6 +10,7 @@ import {
   Camera,
   CheckCircle2,
   Crosshair,
+  Download,
   Flame,
   LogIn,
   MapPin,
@@ -25,6 +26,7 @@ import {
   X,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext.tsx';
+import { LiveHighwayTrafficMap } from './LiveHighwayTrafficMap.tsx';
 import {
   confirmTrafficReport,
   createTrafficReport,
@@ -36,6 +38,7 @@ import {
   findNearestHighway,
   HORMOZGAN_HIGHWAYS,
   QUICK_REPORT_TEMPLATES,
+  type HighwaySector,
 } from '../data/hormozganHighways.ts';
 import {
   TRAFFIC_REPORT_BOUNDS,
@@ -52,6 +55,14 @@ import {
   stopTrafficAlertSpeech,
   type VoiceAlertSensitivity,
 } from '../utils/trafficVoiceAlerts.ts';
+import {
+  buildLiveTrafficCsv,
+  computeHighwayLiveStatuses,
+  computeTrafficMonitorSummary,
+  doesReportMatchHighway,
+  filterHighwaysBySector,
+  SECTOR_LABELS_FA,
+} from '../utils/highwayTrafficMonitor.ts';
 
 const PREF_KEY = 'hdp_traffic_voice_alert_prefs_v1';
 
@@ -108,12 +119,14 @@ const REPORT_TYPES: TrafficReportType[] = [
 
 const SEVERITIES: TrafficReportSeverity[] = ['low', 'medium', 'high', 'critical'];
 
-const SEVERITY_RANK: Record<TrafficReportSeverity, number> = {
-  low: 1,
-  medium: 2,
-  high: 3,
-  critical: 4,
-};
+const SECTOR_KEYS: Array<'all' | HighwaySector> = [
+  'all',
+  'center',
+  'east',
+  'west',
+  'north',
+  'islands',
+];
 
 export function CitizenHighwayTrafficCenter() {
   const { user, signInWithGoogle } = useAuth();
@@ -138,7 +151,11 @@ export function CitizenHighwayTrafficCenter() {
   const [feedback, setFeedback] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
 
   const [filterHighway, setFilterHighway] = useState<string>('all');
+  const [filterSector, setFilterSector] = useState<'all' | HighwaySector>('all');
   const [filterCategory, setFilterCategory] = useState<'all' | 'urgent' | 'congestion' | 'speed_trap'>('all');
+  const [mapPickMode, setMapPickMode] = useState(false);
+  const [lastSyncMs, setLastSyncMs] = useState<number | null>(null);
+  const [highlightedReportId, setHighlightedReportId] = useState<string | null>(null);
 
   const initialLoadedRef = useRef(false);
   const seenIdsRef = useRef<Set<string>>(new Set());
@@ -200,6 +217,7 @@ export function CitizenHighwayTrafficCenter() {
         setReports(items);
         setLoading(false);
         setConnError(null);
+        setLastSyncMs(Date.now());
 
         if (!initialLoadedRef.current) {
           initialLoadedRef.current = true;
@@ -245,29 +263,31 @@ export function CitizenHighwayTrafficCenter() {
   const effectiveLon = customCoords?.lon ?? selectedHighway.lon;
 
   // Live status per Hormozgan arterial highway computed purely from active Firestore reports
-  const highwayStatuses = useMemo(() => {
-    return HORMOZGAN_HIGHWAYS.map((hw) => {
-      const matching = reports.filter(
-        (r) =>
-          r.city === hw.nameFa ||
-          r.city.includes(hw.shortNameFa) ||
-          (Math.abs(r.lat - hw.lat) < 0.16 && Math.abs(r.lon - hw.lon) < 0.16)
-      );
-      let worst: TrafficReport | null = null;
-      for (const r of matching) {
-        if (!worst || SEVERITY_RANK[r.severity] > SEVERITY_RANK[worst.severity]) {
-          worst = r;
-        }
-      }
-      return { highway: hw, count: matching.length, worst };
-    });
-  }, [reports]);
+  const highwayStatuses = useMemo(
+    () => computeHighwayLiveStatuses(reports, HORMOZGAN_HIGHWAYS),
+    [reports]
+  );
+
+  const visibleHighwayStatuses = useMemo(
+    () => filterHighwaysBySector(highwayStatuses, filterSector),
+    [highwayStatuses, filterSector]
+  );
+
+  const monitorSummary = useMemo(
+    () => computeTrafficMonitorSummary(highwayStatuses, reports),
+    [highwayStatuses, reports]
+  );
 
   const visibleReports = useMemo(() => {
     return reports.filter((r) => {
       if (filterHighway !== 'all') {
         const hw = HORMOZGAN_HIGHWAYS.find((h) => h.id === filterHighway);
-        if (hw && r.city !== hw.nameFa && !r.city.includes(hw.shortNameFa)) {
+        if (hw && !doesReportMatchHighway(r, hw)) {
+          return false;
+        }
+      } else if (filterSector !== 'all') {
+        const sectorHighways = HORMOZGAN_HIGHWAYS.filter((h) => h.sector === filterSector);
+        if (!sectorHighways.some((hw) => doesReportMatchHighway(r, hw))) {
           return false;
         }
       }
@@ -278,12 +298,45 @@ export function CitizenHighwayTrafficCenter() {
       if (filterCategory === 'speed_trap') return r.type === 'speed_trap';
       return true;
     });
-  }, [reports, filterHighway, filterCategory]);
+  }, [reports, filterHighway, filterSector, filterCategory]);
 
-  const urgentCount = useMemo(
-    () => reports.filter((r) => isUrgentTrafficReport(r)).length,
-    [reports]
-  );
+  const urgentCount = monitorSummary.urgentReports;
+
+  const handleMapPickLocation = (lat: number, lon: number) => {
+    const nearest = findNearestHighway(lat, lon);
+    setSelectedHighwayId(nearest.id);
+    setCustomCoords({ lat, lon });
+    setMapPickMode(false);
+    setFormOpen(true);
+    setFeedback({
+      kind: 'ok',
+      text: `موقعیت روی نقشه انتخاب شد؛ نزدیک‌ترین محور («${nearest.nameFa}») به‌صورت خودکار تنظیم گردید.`,
+    });
+  };
+
+  const handleQuickReportForHighway = (highwayId: string) => {
+    setSelectedHighwayId(highwayId);
+    setCustomCoords(null);
+    setFormOpen(true);
+    setFeedback(null);
+  };
+
+  const handleExportLiveCsv = () => {
+    const csv = buildLiveTrafficCsv(highwayStatuses, visibleReports);
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `hormozgan-live-traffic-${Date.now()}.csv`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+    setFeedback({
+      kind: 'ok',
+      text: 'فایل اکسل (CSV) وضعیت لحظه‌ای محورها و گزارش‌های فعال دانلود شد.',
+    });
+  };
 
   const handleUseGps = () => {
     if (!('geolocation' in navigator)) {
@@ -490,6 +543,15 @@ export function CitizenHighwayTrafficCenter() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={handleExportLiveCsv}
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold border border-slate-300 bg-white text-slate-700 hover:bg-slate-100 transition cursor-pointer"
+          >
+            <Download className="w-4 h-4 text-sky-700" />
+            خروجی زنده CSV
+          </button>
+
           <button
             type="button"
             onClick={() => setPrefs((p) => ({ ...p, enabled: !p.enabled }))}
@@ -788,11 +850,80 @@ export function CitizenHighwayTrafficCenter() {
           </form>
         )}
 
+        {/* Live Summary KPI Strip */}
+        <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-6">
+          <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
+            <div className="text-[10px] font-bold text-slate-500">محورهای پایش‌شده</div>
+            <div className="mt-1 text-lg font-extrabold text-slate-900 tabular-nums">
+              {monitorSummary.totalHighways.toLocaleString('fa-IR')}
+            </div>
+          </div>
+          <div className="rounded-xl border border-emerald-200 bg-emerald-50/70 p-3">
+            <div className="text-[10px] font-bold text-emerald-800">محورهای روان</div>
+            <div className="mt-1 text-lg font-extrabold text-emerald-900 tabular-nums">
+              {monitorSummary.smoothHighways.toLocaleString('fa-IR')}
+            </div>
+          </div>
+          <div className="rounded-xl border border-amber-200 bg-amber-50/70 p-3">
+            <div className="text-[10px] font-bold text-amber-800">محورهای دارای هشدار</div>
+            <div className="mt-1 text-lg font-extrabold text-amber-900 tabular-nums">
+              {monitorSummary.alertHighways.toLocaleString('fa-IR')}
+            </div>
+          </div>
+          <div className="rounded-xl border border-sky-200 bg-sky-50/70 p-3">
+            <div className="text-[10px] font-bold text-sky-800">گزارش‌های فعال</div>
+            <div className="mt-1 text-lg font-extrabold text-sky-900 tabular-nums">
+              {monitorSummary.totalActiveReports.toLocaleString('fa-IR')}
+            </div>
+          </div>
+          <div className="rounded-xl border border-red-200 bg-red-50/70 p-3">
+            <div className="text-[10px] font-bold text-red-800">فوری و بحرانی</div>
+            <div className="mt-1 text-lg font-extrabold text-red-900 tabular-nums">
+              {monitorSummary.urgentReports.toLocaleString('fa-IR')}
+            </div>
+          </div>
+          <div className="rounded-xl border border-indigo-200 bg-indigo-50/70 p-3">
+            <div className="text-[10px] font-bold text-indigo-800">تأییدهای مردمی</div>
+            <div className="mt-1 text-lg font-extrabold text-indigo-900 tabular-nums">
+              {monitorSummary.totalConfirmations.toLocaleString('fa-IR')}
+            </div>
+          </div>
+        </div>
+
+        {/* Live Interactive Map */}
+        <LiveHighwayTrafficMap
+          statuses={visibleHighwayStatuses}
+          reports={visibleReports}
+          selectedHighwayId={filterHighway === 'all' ? selectedHighwayId : filterHighway}
+          pendingCoords={customCoords}
+          pickMode={mapPickMode}
+          onTogglePickMode={() => setMapPickMode((prev) => !prev)}
+          onSelectHighway={(hwId) =>
+            setFilterHighway((prev) => (prev === hwId ? 'all' : hwId))
+          }
+          onSelectReport={(report) => {
+            setHighlightedReportId(report.id);
+            const nearest = findNearestHighway(report.lat, report.lon);
+            setFilterHighway(nearest.id);
+          }}
+          onPickLocation={handleMapPickLocation}
+        />
+
         {/* Live Status Board of Hormozgan Arterial Highways */}
         <div className="space-y-2.5">
-          <div className="flex items-center justify-between">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <h4 className="text-xs font-bold text-slate-800">
-              وضعیت لحظه‌ای جاده‌های مواصلاتی هرمزگان (برای فیلتر روی هر محور کلیک کنید)
+              وضعیت لحظه‌ای جاده‌های مواصلاتی هرمزگان
+              {lastSyncMs && (
+                <span className="mr-2 font-mono text-[10px] font-medium text-slate-500">
+                  آخرین همگام‌سازی:{' '}
+                  {new Date(lastSyncMs).toLocaleTimeString('fa-IR', {
+                    hour: '2-digit',
+                    minute: '2-digit',
+                    second: '2-digit',
+                  })}
+                </span>
+              )}
             </h4>
             {filterHighway !== 'all' && (
               <button
@@ -804,42 +935,85 @@ export function CitizenHighwayTrafficCenter() {
               </button>
             )}
           </div>
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6 gap-2.5">
-            {highwayStatuses.map(({ highway, count, worst }) => {
+
+          {/* Sector Filter Chips */}
+          <div className="flex flex-wrap items-center gap-1.5">
+            {SECTOR_KEYS.map((sec) => (
+              <button
+                key={sec}
+                type="button"
+                onClick={() => {
+                  setFilterSector(sec);
+                  setFilterHighway('all');
+                }}
+                className={`rounded-lg border px-2.5 py-1 text-[11px] font-bold transition cursor-pointer ${
+                  filterSector === sec
+                    ? 'border-teal-700 bg-teal-700 text-white'
+                    : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-100'
+                }`}
+              >
+                {SECTOR_LABELS_FA[sec]}
+              </button>
+            ))}
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-2.5">
+            {visibleHighwayStatuses.map(({ highway, count, worst, statusLabelFa, level }) => {
               const isSelected = filterHighway === highway.id;
-              const statusLabel = worst
-                ? TRAFFIC_SEVERITY_META[worst.severity].labelFa
-                : 'روان';
               const statusColor = worst
-                ? worst.severity === 'critical'
+                ? level === 'critical'
                   ? 'border-red-300 bg-red-50/70'
-                  : worst.severity === 'high'
+                  : level === 'high'
                   ? 'border-orange-300 bg-orange-50/70'
-                  : worst.severity === 'medium'
+                  : level === 'medium'
                   ? 'border-amber-300 bg-amber-50/70'
                   : 'border-emerald-200 bg-emerald-50/50'
                 : 'border-slate-200 bg-white';
               return (
-                <button
+                <div
                   key={highway.id}
-                  type="button"
                   onClick={() => setFilterHighway(isSelected ? 'all' : highway.id)}
-                  className={`text-right rounded-xl border p-2.5 transition cursor-pointer ${statusColor} ${
+                  className={`rounded-xl border p-3 transition cursor-pointer space-y-1.5 ${statusColor} ${
                     isSelected ? 'ring-2 ring-teal-600 border-teal-600' : 'hover:border-slate-400'
                   }`}
                 >
-                  <div className="text-[11px] font-bold text-slate-900 truncate">
-                    {highway.shortNameFa}
-                  </div>
-                  <div className="flex items-center justify-between mt-1 text-[10px]">
-                    <span className={worst ? 'font-bold text-slate-800' : 'text-emerald-700 font-semibold'}>
-                      {statusLabel}
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="text-xs font-extrabold text-slate-900 truncate">
+                        {highway.nameFa}
+                      </div>
+                      <div className="text-[10px] text-slate-500">
+                        {highway.sectorLabelFa} • {highway.lengthKm.toLocaleString('fa-IR')} کم
+                      </div>
+                    </div>
+                    <span
+                      className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                        worst
+                          ? TRAFFIC_SEVERITY_META[worst.severity].badgeClass
+                          : 'bg-emerald-100 text-emerald-800 border border-emerald-200'
+                      }`}
+                    >
+                      {statusLabelFa}
                     </span>
-                    <span className="font-mono text-slate-500 tabular-nums">
-                      {count > 0 ? `${count.toLocaleString('fa-IR')} گزارش` : 'عادی'}
-                    </span>
                   </div>
-                </button>
+
+                  <div className="flex items-center justify-between pt-1 border-t border-slate-200/70 text-[10px]">
+                    <span className="font-mono text-slate-600 tabular-nums">
+                      {count > 0 ? `${count.toLocaleString('fa-IR')} گزارش فعال` : 'بدون هشدار فعال'}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        handleQuickReportForHighway(highway.id);
+                      }}
+                      className="inline-flex items-center gap-1 rounded-lg bg-red-600 px-2 py-0.5 text-[10px] font-bold text-white hover:bg-red-700 cursor-pointer"
+                    >
+                      <PlusCircle className="w-3 h-3" />
+                      گزارش
+                    </button>
+                  </div>
+                </div>
               );
             })}
           </div>
@@ -906,6 +1080,8 @@ export function CitizenHighwayTrafficCenter() {
                   className={`border rounded-2xl p-4 space-y-2.5 transition ${
                     isSpeakingThis
                       ? 'bg-teal-50/70 border-teal-400 ring-1 ring-teal-300'
+                      : highlightedReportId === report.id
+                      ? 'bg-sky-50/70 border-sky-400 ring-2 ring-sky-300'
                       : isUrgentTrafficReport(report)
                       ? 'bg-red-50/40 border-red-200'
                       : 'bg-white border-slate-200'

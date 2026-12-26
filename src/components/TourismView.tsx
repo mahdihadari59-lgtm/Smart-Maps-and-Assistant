@@ -49,6 +49,7 @@ import {
   type GuideNarrationRequest,
 } from './VirtualTourGuide';
 import { DynamicGallerySlider } from './DynamicGallerySlider';
+import { WestHeritageAndStaysPanel } from './WestHeritageAndStaysPanel';
 
 type ViewMode = 'tourism' | 'research';
 type ExperienceTab = 'tour360' | 'gallery' | 'atlas';
@@ -89,7 +90,11 @@ function triggerDownload(content: string, filename: string, mimeType: string) {
   URL.revokeObjectURL(url);
 }
 
-export function TourismView() {
+interface TourismViewProps {
+  onOpenBusinessMap?: () => void;
+}
+
+export function TourismView({ onOpenBusinessMap }: TourismViewProps = {}) {
   const [experienceTab, setExperienceTab] = useState<ExperienceTab>('tour360');
   const [activeSceneId, setActiveSceneId] = useState<string>(HORMOZGAN_VIRTUAL_SCENES[0].id);
   const [guideLanguage, setGuideLanguage] = useState<GuideLanguage>('fa');
@@ -1051,6 +1056,8 @@ export function TourismView() {
       )}
       </>
       )}
+
+      <WestHeritageAndStaysPanel onOpenBusinessMap={onOpenBusinessMap} />
 
       {/* Detail Modal */}
       {activeAttraction && (

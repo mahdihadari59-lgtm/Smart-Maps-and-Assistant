@@ -7,6 +7,7 @@ import { useState } from 'react';
 import { ShieldAlert, Video, AlertTriangle, Bell, Radio, MapPin, CheckCircle2, AlertOctagon, TrendingUp, Calendar, Download, FileText } from 'lucide-react';
 import { BandarLengehTrafficPanel } from './BandarLengehTrafficPanel.tsx';
 import { CitizenHighwayTrafficCenter } from './CitizenHighwayTrafficCenter.tsx';
+import { sanitizeTrafficCsvCell } from '../utils/highwayTrafficMonitor.ts';
 
 export function TrafficView() {
   const [alertsEnabled, setAlertsEnabled] = useState(true);
@@ -64,18 +65,47 @@ export function TrafficView() {
     { zone: 'محور ساحلی جاسک - سیریک', risk: 'پرخطر', accidentsCount: 31, cameras: 3 },
   ];
 
-  // Hourly congestion forecast data (00:00 to 23:00)
-  const hourlyForecast = [
-    { hour: '06:00', load: 35, level: 'روان' },
-    { hour: '08:00', load: 85, level: 'سنگین (پیک صبح)' },
-    { hour: '10:00', load: 45, level: 'عادی' },
-    { hour: '12:00', load: 60, level: 'نیمه‌سنگین' },
-    { hour: '14:00', load: 50, level: 'عادی' },
-    { hour: '16:00', load: 70, level: 'نیمه‌سنگین' },
-    { hour: '18:00', load: 92, level: 'بحرانی (پیک عصر)' },
-    { hour: '20:00', load: 65, level: 'متوسط' },
-    { hour: '22:00', load: 30, level: 'روان' },
-  ];
+  // Hourly congestion forecast data per selected arterial highway (06:00 to 22:00)
+  const forecastByHighway: Record<
+    'bandar-minab' | 'payambar-azam' | 'sahel-lengeh',
+    Array<{ hour: string; load: number; level: string }>
+  > = {
+    'bandar-minab': [
+      { hour: '06:00', load: 40, level: 'روان' },
+      { hour: '08:00', load: 85, level: 'سنگین (پیک صبح)' },
+      { hour: '10:00', load: 52, level: 'عادی' },
+      { hour: '12:00', load: 64, level: 'نیمه‌سنگین' },
+      { hour: '14:00', load: 55, level: 'عادی' },
+      { hour: '16:00', load: 74, level: 'نیمه‌سنگین' },
+      { hour: '18:00', load: 92, level: 'بحرانی (پیک عصر)' },
+      { hour: '20:00', load: 68, level: 'متوسط' },
+      { hour: '22:00', load: 34, level: 'روان' },
+    ],
+    'payambar-azam': [
+      { hour: '06:00', load: 32, level: 'روان' },
+      { hour: '08:00', load: 78, level: 'سنگین' },
+      { hour: '10:00', load: 48, level: 'عادی' },
+      { hour: '12:00', load: 70, level: 'نیمه‌سنگین' },
+      { hour: '14:00', load: 58, level: 'متوسط' },
+      { hour: '16:00', load: 82, level: 'سنگین' },
+      { hour: '18:00', load: 95, level: 'بحرانی (پیک)' },
+      { hour: '20:00', load: 76, level: 'سنگین' },
+      { hour: '22:00', load: 42, level: 'عادی' },
+    ],
+    'sahel-lengeh': [
+      { hour: '06:00', load: 24, level: 'روان' },
+      { hour: '08:00', load: 56, level: 'متوسط' },
+      { hour: '10:00', load: 44, level: 'عادی' },
+      { hour: '12:00', load: 48, level: 'عادی' },
+      { hour: '14:00', load: 38, level: 'روان' },
+      { hour: '16:00', load: 62, level: 'نیمه‌سنگین' },
+      { hour: '18:00', load: 72, level: 'نیمه‌سنگین' },
+      { hour: '20:00', load: 46, level: 'عادی' },
+      { hour: '22:00', load: 22, level: 'روان' },
+    ],
+  };
+
+  const hourlyForecast = forecastByHighway[selectedHighway];
 
   // Historical heatmap data (Days vs Peak Slots)
   const heatmapDays = [
@@ -94,22 +124,24 @@ export function TrafficView() {
 
   // Export handlers for Governorate & Transportation Department
   const handleExportExcel = () => {
-    let csvContent = '\uFEFF"گزارش تحلیلی ترافیک و حمل و نقل استان هرمزگان - فرمانداری"\n\n';
-    csvContent += '"بخش اول: پیش‌بینی بار ترافیکی ساعتی"\n"ساعت","بار ترافیکی (%)","سطح تراکم"\n';
-    hourlyForecast.forEach(item => {
-      csvContent += `"${item.hour}","${item.load}%","${item.level}"\n`;
-    });
+    const safeRow = (cols: Array<string | number>) => cols.map(sanitizeTrafficCsvCell).join(',');
+    const lines: string[] = [
+      sanitizeTrafficCsvCell('گزارش تحلیلی ترافیک و حمل و نقل استان هرمزگان - فرمانداری'),
+      '',
+      sanitizeTrafficCsvCell(`بخش اول: پیش‌بینی بار ترافیکی ساعتی (${selectedHighway})`),
+      safeRow(['ساعت', 'بار ترافیکی (%)', 'سطح تراکم']),
+      ...hourlyForecast.map((item) => safeRow([item.hour, `${item.load}%`, item.level])),
+      '',
+      sanitizeTrafficCsvCell('بخش دوم: دوربین‌های پایش ترافیک'),
+      safeRow(['نام دوربین', 'وضعیت', 'سرعت متوسط (km/h)', 'تراکم']),
+      ...trafficCameras.map((cam) => safeRow([cam.name, cam.status, cam.speedAvg, cam.congestion])),
+      '',
+      sanitizeTrafficCsvCell('بخش سوم: نقاط حادثه‌خیز استان'),
+      safeRow(['محور و محدوده', 'سطح ریسک', 'حوادث سالانه', 'دوربین‌های فعال']),
+      ...accidentHotspots.map((h) => safeRow([h.zone, h.risk, h.accidentsCount, h.cameras])),
+    ];
 
-    csvContent += '\n"بخش دوم: دوربین‌های پایش ترافیک"\n"نام دوربین","وضعیت","سرعت متوسط (km/h)","تراکم"\n';
-    trafficCameras.forEach(cam => {
-      csvContent += `"${cam.name}","${cam.status}","${cam.speedAvg}","${cam.congestion}"\n`;
-    });
-
-    csvContent += '\n"بخش سوم: نقاط حادثه‌خیز استان"\n"محور و محدوده","سطح ریسک","حوادث سالانه","دوربین‌های فعال"\n';
-    accidentHotspots.forEach(h => {
-      csvContent += `"${h.zone}","${h.risk}","${h.accidentsCount}","${h.cameras}"\n`;
-    });
-
+    const csvContent = `\uFEFF${lines.join('\n')}`;
     const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
@@ -118,6 +150,7 @@ export function TrafficView() {
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
+    URL.revokeObjectURL(url);
 
     setExportNotice('گزارش تحلیلی ترافیک با موفقیت به فرمت اکسل (CSV) صادر شد.');
     setTimeout(() => setExportNotice(null), 4000);
@@ -214,7 +247,7 @@ export function TrafficView() {
               type="button"
               onClick={() => setSelectedHighway('payambar-azam')}
               className={`px-3 py-1.5 rounded-lg transition-colors cursor-pointer ${
-                selectedHighway === 'payambar-azam' ? 'bg-white text-slate-900 shadow-xs font-bold' : 'text-slate-600 hover:text-slate-900'
+                selectedHighway === 'payambar-azam' ? 'bg-teal-700 text-white shadow-xs font-bold' : 'text-slate-600 hover:text-slate-900'
               }`}
             >
               بلوار پیامبر اعظم
@@ -223,7 +256,7 @@ export function TrafficView() {
               type="button"
               onClick={() => setSelectedHighway('sahel-lengeh')}
               className={`px-3 py-1.5 rounded-lg transition-colors cursor-pointer ${
-                selectedHighway === 'sahel-lengeh' ? 'bg-white text-slate-900 shadow-xs font-bold' : 'text-slate-600 hover:text-slate-900'
+                selectedHighway === 'sahel-lengeh' ? 'bg-teal-700 text-white shadow-xs font-bold' : 'text-slate-600 hover:text-slate-900'
               }`}
             >
               ساحلی لنگه
