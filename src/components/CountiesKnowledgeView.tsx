@@ -38,8 +38,11 @@ import {
 import { speakPersianFluently, stopPersianSpeech } from '../utils/persianSpeech';
 import { toPersianDigits } from '../utils/shamsiCalendar';
 
+import type { GpsTarget } from '../utils/globalSearch';
+
 interface CountiesKnowledgeViewProps {
-  onOpenBusinessMap?: () => void;
+  onOpenBusinessMap?: (focus?: { city?: string; businessId?: string }) => void;
+  onNavigateGps?: (target: Omit<GpsTarget, 'nonce'>) => void;
 }
 
 interface CountyData {
@@ -398,7 +401,10 @@ const COUNTIES_DATA: CountyData[] = [
 
 type ViewMode = 'detail' | 'islands' | 'comparison';
 
-export function CountiesKnowledgeView({ onOpenBusinessMap }: CountiesKnowledgeViewProps = {}) {
+export function CountiesKnowledgeView({
+  onOpenBusinessMap,
+  onNavigateGps,
+}: CountiesKnowledgeViewProps = {}) {
   const [selectedCountyId, setSelectedCountyId] = useState<string>('lengeh');
   const [selectedIslandId, setSelectedIslandId] = useState<IslandTourismCapacity['id']>('qeshm');
   const [viewMode, setViewMode] = useState<ViewMode>('detail');
@@ -542,16 +548,36 @@ export function CountiesKnowledgeView({ onOpenBusinessMap }: CountiesKnowledgeVi
               OSM
             </a>
           </div>
-          {onOpenBusinessMap && (
-            <button
-              type="button"
-              onClick={onOpenBusinessMap}
-              className="inline-flex items-center gap-1 rounded-lg bg-slate-900 px-2.5 py-1 text-[10px] font-bold text-white hover:bg-sky-700 cursor-pointer"
-            >
-              <MapPin className="h-3 w-3" />
-              نقشه کسب‌وکارها
-            </button>
-          )}
+          <div className="flex items-center gap-1.5">
+            {onNavigateGps && (
+              <button
+                type="button"
+                onClick={() =>
+                  onNavigateGps({
+                    id: stay.id,
+                    label: stay.nameFa,
+                    city: stay.cityFa,
+                    lat: stay.lat,
+                    lon: stay.lon,
+                  })
+                }
+                className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1 text-[10px] font-bold text-white hover:bg-emerald-700 cursor-pointer"
+              >
+                <Navigation className="h-3 w-3" />
+                مسیریابی
+              </button>
+            )}
+            {onOpenBusinessMap && (
+              <button
+                type="button"
+                onClick={() => onOpenBusinessMap({ city: stay.cityFa, businessId: stay.id })}
+                className="inline-flex items-center gap-1 rounded-lg bg-slate-900 px-2.5 py-1 text-[10px] font-bold text-white hover:bg-sky-700 cursor-pointer"
+              >
+                <MapPin className="h-3 w-3" />
+                پین نقشه
+              </button>
+            )}
+          </div>
         </div>
       </article>
     );
@@ -634,7 +660,11 @@ export function CountiesKnowledgeView({ onOpenBusinessMap }: CountiesKnowledgeVi
               {onOpenBusinessMap && (
                 <button
                   type="button"
-                  onClick={onOpenBusinessMap}
+                  onClick={() =>
+                    onOpenBusinessMap(
+                      selectedIsland.id === 'kish' ? { city: 'جزیره کیش' } : undefined
+                    )
+                  }
                   className="inline-flex items-center gap-1.5 rounded-xl bg-sky-600 px-3.5 py-2 text-xs font-bold text-white hover:bg-sky-700 cursor-pointer"
                 >
                   <MapPin className="h-4 w-4" />
@@ -770,6 +800,24 @@ export function CountiesKnowledgeView({ onOpenBusinessMap }: CountiesKnowledgeVi
                     </>
                   )}
                 </button>
+                {onNavigateGps && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onNavigateGps({
+                        id: `island-${selectedIsland.id}`,
+                        label: selectedIsland.nameFa,
+                        city: selectedIsland.countyFa,
+                        lat: selectedIsland.lat,
+                        lon: selectedIsland.lon,
+                      })
+                    }
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3 py-2 text-xs font-bold text-white hover:bg-emerald-700 cursor-pointer"
+                  >
+                    <Navigation className="h-3.5 w-3.5" />
+                    مسیریابی GPS
+                  </button>
+                )}
                 <a
                   href={`https://www.openstreetmap.org/?mlat=${selectedIsland.lat}&mlon=${selectedIsland.lon}#map=11/${selectedIsland.lat}/${selectedIsland.lon}`}
                   target="_blank"
@@ -1158,6 +1206,25 @@ export function CountiesKnowledgeView({ onOpenBusinessMap }: CountiesKnowledgeVi
                       )}
                     </button>
 
+                    {onNavigateGps && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onNavigateGps({
+                            id: matchedGuide.id,
+                            label: matchedGuide.cityFa,
+                            city: matchedGuide.cityFa,
+                            lat: matchedGuide.lat,
+                            lon: matchedGuide.lon,
+                          })
+                        }
+                        className="inline-flex items-center gap-1 rounded-xl bg-emerald-600 px-2.5 py-1.5 text-[11px] font-bold text-white hover:bg-emerald-700 cursor-pointer"
+                      >
+                        <Navigation className="h-3 w-3" />
+                        مسیریابی GPS
+                      </button>
+                    )}
+
                     <a
                       href={`https://www.openstreetmap.org/?mlat=${matchedGuide.lat}&mlon=${matchedGuide.lon}#map=12/${matchedGuide.lat}/${matchedGuide.lon}`}
                       target="_blank"
@@ -1354,7 +1421,13 @@ export function CountiesKnowledgeView({ onOpenBusinessMap }: CountiesKnowledgeVi
                   {onOpenBusinessMap && (
                     <button
                       type="button"
-                      onClick={onOpenBusinessMap}
+                      onClick={() =>
+                        onOpenBusinessMap(
+                          selectedCounty.guideCityKey
+                            ? { city: selectedCounty.guideCityKey }
+                            : undefined
+                        )
+                      }
                       className="inline-flex items-center gap-1.5 rounded-xl bg-sky-600 px-3.5 py-2 text-xs font-bold text-white hover:bg-sky-700 cursor-pointer"
                     >
                       <MapPin className="h-4 w-4" />

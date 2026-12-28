@@ -7,6 +7,7 @@ import { useState } from 'react';
 import { ShieldAlert, Video, AlertTriangle, Bell, Radio, MapPin, CheckCircle2, AlertOctagon, TrendingUp, Calendar, Download, FileText } from 'lucide-react';
 import { BandarLengehTrafficPanel } from './BandarLengehTrafficPanel.tsx';
 import { CitizenHighwayTrafficCenter } from './CitizenHighwayTrafficCenter.tsx';
+import { TrafficSpeedCameraVoicePanel } from './TrafficSpeedCameraVoicePanel.tsx';
 import { sanitizeTrafficCsvCell } from '../utils/highwayTrafficMonitor.ts';
 
 export function TrafficView() {
@@ -218,6 +219,9 @@ export function TrafficView() {
 
       {/* Real-time Firestore crowdsourced highway reporting & automatic Persian voice alerts */}
       <CitizenHighwayTrafficCenter />
+
+      {/* Voice alerts for Bandar Abbas urban & provincial entry speed cameras */}
+      <TrafficSpeedCameraVoicePanel />
 
       {/* SQLite-backed Bandar Lengeh Traffic Bill & Vector Layer */}
       <BandarLengehTrafficPanel />

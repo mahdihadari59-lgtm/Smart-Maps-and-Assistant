@@ -6,7 +6,11 @@
 import { useState } from 'react';
 import { Building2, Navigation, MapPin, ShieldAlert, Sparkles, Clock, Car, ParkingSquare } from 'lucide-react';
 
-export function NeighborhoodView() {
+interface NeighborhoodViewProps {
+  onOpenCityRouting?: () => void;
+}
+
+export function NeighborhoodView({ onOpenCityRouting }: NeighborhoodViewProps = {}) {
   const [selectedCity, setSelectedCity] = useState<'bandar-abbas' | 'payambar-azam' | 'qeshm' | 'kish' | 'minab' | 'lengeh'>('payambar-azam');
 
   const payambarAzamSites = [
@@ -60,6 +64,16 @@ export function NeighborhoodView() {
           <p className="text-xs sm:text-sm text-slate-600 mt-1">
             اطلاعات دقیق محلات بندرعباس، شهرک پیامبر اعظم و شهرستان‌های استان هرمزگان.
           </p>
+          {onOpenCityRouting && (
+            <button
+              type="button"
+              onClick={onOpenCityRouting}
+              className="mt-3 inline-flex items-center gap-1.5 rounded-xl bg-teal-700 hover:bg-teal-800 px-3.5 py-2 text-xs font-bold text-white transition cursor-pointer"
+            >
+              <Navigation className="w-3.5 h-3.5" />
+              مسیریابی درون‌شهری بندرعباس (محلات، بلوار و کوچه)
+            </button>
+          )}
         </div>
 
         <div className="flex flex-wrap items-center gap-2 bg-slate-100 p-1 rounded-xl text-xs font-medium">

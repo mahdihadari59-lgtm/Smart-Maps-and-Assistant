@@ -15,7 +15,9 @@ import { PwaInstallBanner } from './components/PwaInstallBanner.tsx';
 import { AddPoiModal } from './components/AddPoiModal.tsx';
 import { PopupModalManager } from './components/PopupModalManager.tsx';
 import { FloatingVoiceRecorder } from './components/FloatingVoiceRecorder.tsx';
+import { GlobalSearchModal } from './components/GlobalSearchModal.tsx';
 import { subscribeActiveVoiceReports } from './lib/voiceReports.ts';
+import type { BusinessMapFocus, GlobalSearchItem, GpsTarget } from './utils/globalSearch.ts';
 import type { StatusFilter, TableFilter } from './components/PoiTable.tsx';
 
 const HormozganMap = lazy(() =>
@@ -159,6 +161,9 @@ export default function App() {
   const [chatDraft, setChatDraft] = useState('');
   const [pendingRoutingGoal, setPendingRoutingGoal] = useState('');
   const [toolboxOpen, setToolboxOpen] = useState(false);
+  const [globalSearchOpen, setGlobalSearchOpen] = useState(false);
+  const [pendingGpsTarget, setPendingGpsTarget] = useState<GpsTarget | null>(null);
+  const [pendingBusinessFocus, setPendingBusinessFocus] = useState<BusinessMapFocus | null>(null);
   const [isDarkMode, setIsDarkMode] = useState<boolean>(() => {
     if (typeof window === 'undefined') return false;
     try {
@@ -188,6 +193,43 @@ export default function App() {
   const toggleTheme = useCallback(() => {
     setIsDarkMode((prev) => !prev);
   }, []);
+
+  useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
+        event.preventDefault();
+        setGlobalSearchOpen((prev) => !prev);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, []);
+
+  const handleNavigateGps = useCallback((target: Omit<GpsTarget, 'nonce'>) => {
+    setPendingGpsTarget({ ...target, nonce: Date.now() });
+    setActiveTab('gps-route');
+  }, []);
+
+  const handleOpenBusinessMap = useCallback((focus?: { city?: string; businessId?: string }) => {
+    setPendingBusinessFocus(focus ? { ...focus, nonce: Date.now() } : { nonce: Date.now() });
+    setActiveTab('business');
+  }, []);
+
+  const handleSelectGlobalSearch = useCallback(
+    (item: GlobalSearchItem) => {
+      setGlobalSearchOpen(false);
+      if (item.kind === 'stay') {
+        handleOpenBusinessMap({ city: item.city, businessId: item.businessId });
+        return;
+      }
+      if (item.kind === 'business') {
+        handleOpenBusinessMap({ city: item.city, businessId: item.businessId });
+        return;
+      }
+      setActiveTab(item.tab);
+    },
+    [handleOpenBusinessMap]
+  );
 
   // Global real-time Firestore voice reports (single shared listener)
   const [voiceReports, setVoiceReports] = useState<VoiceReport[]>([]);
@@ -564,6 +606,7 @@ export default function App() {
         onSignOut={signOutUser}
         isDarkMode={isDarkMode}
         onToggleTheme={toggleTheme}
+        onOpenGlobalSearch={() => setGlobalSearchOpen(true)}
       />
       <PwaInstallBanner />
 
@@ -595,7 +638,7 @@ export default function App() {
         ) : activeTab === 'weather' ? (
           <WeatherForecastView />
         ) : activeTab === 'neighborhoods' ? (
-          <NeighborhoodView />
+          <NeighborhoodView onOpenCityRouting={() => setActiveTab('gps-route')} />
         ) : activeTab === 'translator' ? (
           <TranslatorView />
         ) : activeTab === 'premium' ? (
@@ -610,7 +653,7 @@ export default function App() {
             }}
           />
         ) : activeTab === 'gps-route' ? (
-          <LiveGpsRoutingView records={records} />
+          <LiveGpsRoutingView records={records} initialDestination={pendingGpsTarget} />
         ) : activeTab === 'traffic' ? (
           <TrafficView />
         ) : activeTab === 'voice-reports' ? (
@@ -636,15 +679,24 @@ export default function App() {
         ) : activeTab === 'pipeline' ? (
           <PipelineView />
         ) : activeTab === 'tourism' ? (
-          <TourismView onOpenBusinessMap={() => setActiveTab('business')} />
+          <TourismView
+            onOpenBusinessMap={handleOpenBusinessMap}
+            onNavigateGps={handleNavigateGps}
+          />
         ) : activeTab === 'culture' ? (
           <CultureView />
         ) : activeTab === 'business' ? (
-          <BusinessView />
+          <BusinessView
+            initialFocus={pendingBusinessFocus}
+            onNavigateGps={handleNavigateGps}
+          />
         ) : activeTab === 'database' ? (
           <DatabaseView />
         ) : activeTab === 'counties' ? (
-          <CountiesKnowledgeView onOpenBusinessMap={() => setActiveTab('business')} />
+          <CountiesKnowledgeView
+            onOpenBusinessMap={handleOpenBusinessMap}
+            onNavigateGps={handleNavigateGps}
+          />
         ) : activeTab === 'settings' ? (
           <SettingsView
             user={user}
@@ -779,6 +831,25 @@ export default function App() {
         onToggleToolbox={() => setToolboxOpen((prev) => !prev)}
         isDarkMode={isDarkMode}
         onToggleTheme={toggleTheme}
+      />
+      <GlobalSearchModal
+        open={globalSearchOpen}
+        onClose={() => setGlobalSearchOpen(false)}
+        onSelectResult={handleSelectGlobalSearch}
+        onNavigateGps={(item) => {
+          setGlobalSearchOpen(false);
+          if (item.lat != null && item.lon != null) {
+            handleNavigateGps({
+              id: item.id,
+              label: item.title,
+              city: item.city ?? 'هرمزگان',
+              lat: item.lat,
+              lon: item.lon,
+            });
+          } else {
+            setActiveTab(item.tab);
+          }
+        }}
       />
     </div>
   );

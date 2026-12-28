@@ -31,15 +31,21 @@ import {
 import { speakPersianFluently, stopPersianSpeech } from '../utils/persianSpeech';
 import { toPersianDigits } from '../utils/shamsiCalendar';
 
+import type { GpsTarget } from '../utils/globalSearch';
+
 interface WestHeritageAndStaysPanelProps {
-  onOpenBusinessMap?: () => void;
+  onOpenBusinessMap?: (focus?: { city?: string; businessId?: string }) => void;
+  onNavigateGps?: (target: Omit<GpsTarget, 'nonce'>) => void;
 }
 
 type StayKindFilter = 'all' | 'hotel' | 'ecolodge';
 
 const STAY_CITIES = ['all', 'جزیره کیش', 'بندرلنگه', 'بندر کنگ', 'بستک', 'جناح'] as const;
 
-export function WestHeritageAndStaysPanel({ onOpenBusinessMap }: WestHeritageAndStaysPanelProps) {
+export function WestHeritageAndStaysPanel({
+  onOpenBusinessMap,
+  onNavigateGps,
+}: WestHeritageAndStaysPanelProps) {
   const [activeGuideId, setActiveGuideId] = useState<string>(WESTERN_AND_KISH_GUIDES[0].id);
   const [stayKind, setStayKind] = useState<StayKindFilter>('all');
   const [stayCity, setStayCity] = useState<string>('all');
@@ -156,7 +162,7 @@ export function WestHeritageAndStaysPanel({ onOpenBusinessMap }: WestHeritageAnd
         {onOpenBusinessMap && (
           <button
             type="button"
-            onClick={onOpenBusinessMap}
+            onClick={() => onOpenBusinessMap({ city: activeGuide.cityFa })}
             className="inline-flex shrink-0 items-center justify-center gap-2 rounded-2xl bg-sky-600 px-4 py-2.5 text-xs font-bold text-white shadow-xs transition hover:bg-sky-700 cursor-pointer sm:text-sm"
           >
             <MapPin className="h-4 w-4" />
@@ -261,6 +267,25 @@ export function WestHeritageAndStaysPanel({ onOpenBusinessMap }: WestHeritageAnd
                 </>
               )}
             </button>
+
+            {onNavigateGps && (
+              <button
+                type="button"
+                onClick={() =>
+                  onNavigateGps({
+                    id: activeGuide.id,
+                    label: activeGuide.cityFa,
+                    city: activeGuide.cityFa,
+                    lat: activeGuide.lat,
+                    lon: activeGuide.lon,
+                  })
+                }
+                className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3 py-2 text-xs font-bold text-white transition hover:bg-emerald-700 cursor-pointer"
+              >
+                <Navigation className="h-3.5 w-3.5" />
+                مسیریابی GPS
+              </button>
+            )}
 
             <a
               href={`https://www.openstreetmap.org/?mlat=${activeGuide.lat}&mlon=${activeGuide.lon}#map=12/${activeGuide.lat}/${activeGuide.lon}`}
@@ -517,16 +542,38 @@ export function WestHeritageAndStaysPanel({ onOpenBusinessMap }: WestHeritageAnd
                       </a>
                     </div>
 
-                    {onOpenBusinessMap && (
-                      <button
-                        type="button"
-                        onClick={onOpenBusinessMap}
-                        className="inline-flex items-center gap-1 rounded-lg bg-slate-900 px-2.5 py-1 text-[11px] font-bold text-white transition hover:bg-sky-700 cursor-pointer"
-                      >
-                        <MapPin className="h-3 w-3" />
-                        روی نقشه استان
-                      </button>
-                    )}
+                    <div className="flex items-center gap-1.5">
+                      {onNavigateGps && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            onNavigateGps({
+                              id: stay.id,
+                              label: stay.nameFa,
+                              city: stay.cityFa,
+                              lat: stay.lat,
+                              lon: stay.lon,
+                            })
+                          }
+                          className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1 text-[11px] font-bold text-white transition hover:bg-emerald-700 cursor-pointer"
+                        >
+                          <Navigation className="h-3 w-3" />
+                          مسیریابی
+                        </button>
+                      )}
+                      {onOpenBusinessMap && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            onOpenBusinessMap({ city: stay.cityFa, businessId: stay.id })
+                          }
+                          className="inline-flex items-center gap-1 rounded-lg bg-slate-900 px-2.5 py-1 text-[11px] font-bold text-white transition hover:bg-sky-700 cursor-pointer"
+                        >
+                          <MapPin className="h-3 w-3" />
+                          پین نقشه
+                        </button>
+                      )}
+                    </div>
                   </div>
                 </article>
               );

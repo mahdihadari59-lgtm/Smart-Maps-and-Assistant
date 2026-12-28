@@ -5,6 +5,8 @@
 
 export type SpeedCameraType = 'fixed' | 'average_speed' | 'mobile_zone' | 'red_light';
 
+export type SpeedCameraZone = 'bandar_abbas' | 'entry_corridor' | 'provincial';
+
 export interface HormozganSpeedCamera {
   id: string;
   nameFa: string;
@@ -15,7 +17,27 @@ export interface HormozganSpeedCamera {
   cameraType: SpeedCameraType;
   directionFa: string;
   warningRadiusM: number;
+  zone?: SpeedCameraZone;
+  entryGateFa?: string;
 }
+
+export const SPEED_CAMERA_ZONE_META: Record<
+  SpeedCameraZone,
+  { labelFa: string; badgeClass: string }
+> = {
+  bandar_abbas: {
+    labelFa: 'شهری بندرعباس',
+    badgeClass: 'bg-sky-50 text-sky-800 border-sky-200 dark:bg-sky-950/60 dark:text-sky-200 dark:border-sky-800',
+  },
+  entry_corridor: {
+    labelFa: 'ورودی استان',
+    badgeClass: 'bg-amber-50 text-amber-900 border-amber-200 dark:bg-amber-950/60 dark:text-amber-200 dark:border-amber-800',
+  },
+  provincial: {
+    labelFa: 'محورهای استانی',
+    badgeClass: 'bg-slate-100 text-slate-700 border-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700',
+  },
+};
 
 export const SPEED_CAMERA_TYPE_META: Record<
   SpeedCameraType,
@@ -54,6 +76,7 @@ export const HORMOZGAN_SPEED_CAMERAS: HormozganSpeedCamera[] = [
     cameraType: 'fixed',
     directionFa: 'دو طرفه (شرق و غرب)',
     warningRadiusM: 600,
+    zone: 'bandar_abbas',
   },
   {
     id: 'cam-bnd-payambar',
@@ -65,6 +88,7 @@ export const HORMOZGAN_SPEED_CAMERAS: HormozganSpeedCamera[] = [
     cameraType: 'fixed',
     directionFa: 'به سمت اسکله شهید رجایی',
     warningRadiusM: 900,
+    zone: 'bandar_abbas',
   },
   {
     id: 'cam-bnd-airport',
@@ -76,6 +100,32 @@ export const HORMOZGAN_SPEED_CAMERAS: HormozganSpeedCamera[] = [
     cameraType: 'red_light',
     directionFa: 'تقاطع ورودی فرودگاه',
     warningRadiusM: 700,
+    zone: 'bandar_abbas',
+  },
+  {
+    id: 'cam-bnd-imam-hossein',
+    nameFa: 'کمربندی شمالی بندرعباس - بلوار امام حسین (ع)',
+    highwayFa: 'معابر شهری بندرعباس',
+    lat: 27.2242,
+    lon: 56.3195,
+    speedLimitKmh: 80,
+    cameraType: 'average_speed',
+    directionFa: 'دو طرفه (شمال شهر و کمربندی)',
+    warningRadiusM: 850,
+    zone: 'bandar_abbas',
+  },
+  {
+    id: 'cam-bnd-shahid-rajaee-gate',
+    nameFa: 'دروازه ورودی بندر تجاری شهید رجایی - پل خلیج فارس',
+    highwayFa: 'اسکله شهید رجایی - پیامبر اعظم',
+    lat: 27.1495,
+    lon: 56.1120,
+    speedLimitKmh: 70,
+    cameraType: 'fixed',
+    directionFa: 'ورودی ناوگان سنگین به بندر رجایی',
+    warningRadiusM: 900,
+    zone: 'bandar_abbas',
+    entryGateFa: 'دروازه ترانزیتی شهید رجایی',
   },
   {
     id: 'cam-bnd-sirjan-1',
@@ -87,6 +137,8 @@ export const HORMOZGAN_SPEED_CAMERAS: HormozganSpeedCamera[] = [
     cameraType: 'average_speed',
     directionFa: 'شمال‌غربی (ترانزیتی)',
     warningRadiusM: 1200,
+    zone: 'entry_corridor',
+    entryGateFa: 'دروازه ورودی شمال (کرمان/سیرجان)',
   },
   {
     id: 'cam-bnd-sirjan-2',
@@ -98,6 +150,8 @@ export const HORMOZGAN_SPEED_CAMERAS: HormozganSpeedCamera[] = [
     cameraType: 'fixed',
     directionFa: 'دو طرفه (کوهستانی)',
     warningRadiusM: 1100,
+    zone: 'entry_corridor',
+    entryGateFa: 'دروازه شمالی تنگ زاغ',
   },
   {
     id: 'cam-bnd-hajiabad',
@@ -109,6 +163,34 @@ export const HORMOZGAN_SPEED_CAMERAS: HormozganSpeedCamera[] = [
     cameraType: 'mobile_zone',
     directionFa: 'شمال استان',
     warningRadiusM: 1000,
+    zone: 'entry_corridor',
+    entryGateFa: 'دروازه ورودی شمال استان (فارس/کرمان)',
+  },
+  {
+    id: 'cam-entry-roodan-kahnuj',
+    nameFa: 'ورودی شرق استان - محور کهنوج به رودان (دوراهی برنطین)',
+    highwayFa: 'رودان - کهنوج',
+    lat: 27.4980,
+    lon: 57.2140,
+    speedLimitKmh: 90,
+    cameraType: 'fixed',
+    directionFa: 'شرق به جنوب (کرمان به هرمزگان)',
+    warningRadiusM: 1100,
+    zone: 'entry_corridor',
+    entryGateFa: 'دروازه ورودی شرق (کهنوج/کرمان)',
+  },
+  {
+    id: 'cam-entry-parsian-bushehr',
+    nameFa: 'ورودی غرب استان - محور عسلویه/بوشهر به پارسیان',
+    highwayFa: 'پارسیان - مقام - بندرلنگه',
+    lat: 27.2040,
+    lon: 53.0350,
+    speedLimitKmh: 95,
+    cameraType: 'average_speed',
+    directionFa: 'غرب به شرق (بوشهر به هرمزگان)',
+    warningRadiusM: 1200,
+    zone: 'entry_corridor',
+    entryGateFa: 'دروازه ورودی غرب (بوشهر/عسلویه)',
   },
   {
     id: 'cam-bnd-minab-1',
@@ -120,6 +202,8 @@ export const HORMOZGAN_SPEED_CAMERAS: HormozganSpeedCamera[] = [
     cameraType: 'average_speed',
     directionFa: 'شرق (بندر به میناب)',
     warningRadiusM: 1200,
+    zone: 'entry_corridor',
+    entryGateFa: 'محور شرقی بندرعباس - میناب',
   },
   {
     id: 'cam-bnd-minab-2',
@@ -131,6 +215,7 @@ export const HORMOZGAN_SPEED_CAMERAS: HormozganSpeedCamera[] = [
     cameraType: 'fixed',
     directionFa: 'ورودی شهر میناب',
     warningRadiusM: 900,
+    zone: 'provincial',
   },
   {
     id: 'cam-minab-jask',
@@ -142,6 +227,7 @@ export const HORMOZGAN_SPEED_CAMERAS: HormozganSpeedCamera[] = [
     cameraType: 'mobile_zone',
     directionFa: 'دو طرفه ساحلی',
     warningRadiusM: 1100,
+    zone: 'provincial',
   },
   {
     id: 'cam-bnd-khamir',
@@ -153,6 +239,8 @@ export const HORMOZGAN_SPEED_CAMERAS: HormozganSpeedCamera[] = [
     cameraType: 'fixed',
     directionFa: 'غرب ساحلی',
     warningRadiusM: 1100,
+    zone: 'entry_corridor',
+    entryGateFa: 'ورودی غربی بندرعباس (خمیر/لنگه)',
   },
   {
     id: 'cam-khamir-lengeh',
@@ -164,6 +252,7 @@ export const HORMOZGAN_SPEED_CAMERAS: HormozganSpeedCamera[] = [
     cameraType: 'fixed',
     directionFa: 'محور کنگ - لنگه',
     warningRadiusM: 800,
+    zone: 'provincial',
   },
   {
     id: 'cam-bnd-lar',
@@ -175,6 +264,8 @@ export const HORMOZGAN_SPEED_CAMERAS: HormozganSpeedCamera[] = [
     cameraType: 'average_speed',
     directionFa: 'دو طرفه بین‌شهری',
     warningRadiusM: 1200,
+    zone: 'entry_corridor',
+    entryGateFa: 'دروازه ورودی شمال‌غرب (لار/شیراز)',
   },
   {
     id: 'cam-bastak-lengeh',
@@ -186,6 +277,7 @@ export const HORMOZGAN_SPEED_CAMERAS: HormozganSpeedCamera[] = [
     cameraType: 'mobile_zone',
     directionFa: 'پیچ‌های کوهستانی',
     warningRadiusM: 1000,
+    zone: 'provincial',
   },
   {
     id: 'cam-qeshm-dargahan',
@@ -197,6 +289,7 @@ export const HORMOZGAN_SPEED_CAMERAS: HormozganSpeedCamera[] = [
     cameraType: 'fixed',
     directionFa: 'دو طرفه جزیره قشم',
     warningRadiusM: 850,
+    zone: 'provincial',
   },
   {
     id: 'cam-qeshm-laft',
@@ -208,6 +301,7 @@ export const HORMOZGAN_SPEED_CAMERAS: HormozganSpeedCamera[] = [
     cameraType: 'fixed',
     directionFa: 'دسترسی به لندینگ‌کرافت',
     warningRadiusM: 750,
+    zone: 'provincial',
   },
   {
     id: 'cam-parsian-lengeh',
@@ -219,6 +313,7 @@ export const HORMOZGAN_SPEED_CAMERAS: HormozganSpeedCamera[] = [
     cameraType: 'fixed',
     directionFa: 'محور غربی ساحلی',
     warningRadiusM: 1000,
+    zone: 'provincial',
   },
 ];
 

@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { useMemo, useRef, useState, type FormEvent, type MouseEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent, type MouseEvent } from 'react';
 import {
   Building2,
   Check,
@@ -12,6 +12,7 @@ import {
   Download,
   ExternalLink,
   MapPin,
+  Navigation,
   Phone,
   Plus,
   Search,
@@ -31,6 +32,13 @@ import {
 } from '../utils/businessGeoRegistry';
 import { HORMOZGAN_BOUNDS, projectHormozgan, validateCoordinates } from '../utils/geoRules';
 import { toPersianDigits } from '../utils/shamsiCalendar';
+import type { BusinessMapFocus, GpsTarget } from '../utils/globalSearch';
+import { TransitPortsIndustryPanel } from './TransitPortsIndustryPanel';
+
+interface BusinessViewProps {
+  initialFocus?: BusinessMapFocus | null;
+  onNavigateGps?: (target: Omit<GpsTarget, 'nonce'>) => void;
+}
 
 const MAP_WIDTH = 860;
 const MAP_HEIGHT = 440;
@@ -67,7 +75,7 @@ function coordsToSvgPath(coords: Array<[number, number]>): string {
   );
 }
 
-export function BusinessView() {
+export function BusinessView({ initialFocus, onNavigateGps }: BusinessViewProps = {}) {
   const [userItems, setUserItems] = useState<RegisteredBusiness[]>(() => loadUserBusinesses());
   const [categoryFilter, setCategoryFilter] = useState<BusinessCategory | 'all'>('all');
   const [cityFilter, setCityFilter] = useState<string>('all');
@@ -75,6 +83,20 @@ export function BusinessView() {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [showRegisterForm, setShowRegisterForm] = useState(true);
   const [pickMode, setPickMode] = useState(false);
+
+  useEffect(() => {
+    if (!initialFocus) return;
+    if (initialFocus.businessId) {
+      setCategoryFilter('all');
+      setCityFilter('all');
+      setSearchQuery('');
+      setSelectedId(initialFocus.businessId);
+    } else if (initialFocus.city) {
+      setCategoryFilter('all');
+      setSearchQuery('');
+      setCityFilter(initialFocus.city);
+    }
+  }, [initialFocus]);
 
   // Registration form fields
   const [name, setName] = useState('');
@@ -585,6 +607,25 @@ export function BusinessView() {
                     )}
                   </button>
 
+                  {onNavigateGps && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onNavigateGps({
+                          id: selectedBusiness.id,
+                          label: selectedBusiness.name,
+                          city: selectedBusiness.city,
+                          lat: selectedBusiness.lat,
+                          lon: selectedBusiness.lon,
+                        })
+                      }
+                      className="inline-flex items-center gap-1 rounded-xl bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-emerald-700 cursor-pointer"
+                    >
+                      <Navigation className="h-3.5 w-3.5" />
+                      مسیریابی GPS
+                    </button>
+                  )}
+
                   <a
                     href={`https://www.openstreetmap.org/?mlat=${selectedBusiness.lat}&mlon=${selectedBusiness.lon}#map=14/${selectedBusiness.lat}/${selectedBusiness.lon}`}
                     target="_blank"
@@ -592,7 +633,7 @@ export function BusinessView() {
                     className="inline-flex items-center gap-1 rounded-xl border border-sky-200 bg-sky-50 px-3 py-1.5 text-xs font-bold text-sky-800 hover:bg-sky-100"
                   >
                     <ExternalLink className="h-3.5 w-3.5" />
-                    مسیریابی در نقشه
+                    نقشه بیرونی
                   </a>
 
                   {selectedBusiness.source === 'user' && (
@@ -933,6 +974,9 @@ export function BusinessView() {
           </div>
         )}
       </div>
+
+      {/* Commercial Ports, Strategic Factories, Transport Companies & Transit Research */}
+      <TransitPortsIndustryPanel onNavigateGps={onNavigateGps} />
     </div>
   );
 }

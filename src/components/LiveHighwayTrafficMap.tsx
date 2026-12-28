@@ -16,6 +16,7 @@ import {
   TRAFFIC_SEVERITY_META,
   type TrafficReport,
 } from '../types/trafficReport.ts';
+import type { HormozganSpeedCamera } from '../data/hormozganSpeedCameras.ts';
 
 interface LiveHighwayTrafficMapProps {
   statuses: HighwayLiveStatus[];
@@ -27,6 +28,8 @@ interface LiveHighwayTrafficMapProps {
   onSelectHighway: (highwayId: string) => void;
   onSelectReport: (report: TrafficReport) => void;
   onPickLocation: (lat: number, lon: number) => void;
+  speedCameras?: HormozganSpeedCamera[];
+  onSelectCamera?: (camera: HormozganSpeedCamera) => void;
 }
 
 const MAP_W = 860;
@@ -63,6 +66,8 @@ export function LiveHighwayTrafficMap({
   onSelectHighway,
   onSelectReport,
   onPickLocation,
+  speedCameras = [],
+  onSelectCamera,
 }: LiveHighwayTrafficMapProps) {
   const svgRef = useRef<SVGSVGElement | null>(null);
 
@@ -261,6 +266,44 @@ export function LiveHighwayTrafficMap({
             );
           })}
 
+          {/* Speed camera pins (Bandar Abbas & entry corridors) */}
+          {speedCameras.map((cam) => {
+            const { x, y } = projectHormozgan(cam.lat, cam.lon, MAP_W, MAP_H);
+            const isGate = cam.zone === 'entry_corridor';
+            const fill = cam.zone === 'bandar_abbas' ? '#0284c7' : isGate ? '#d97706' : '#dc2626';
+            return (
+              <g
+                key={`cam-${cam.id}`}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onSelectCamera?.(cam);
+                }}
+                className="cursor-pointer"
+              >
+                <title>{`${cam.nameFa} — سقف مجاز ${cam.speedLimitKmh} کم/س`}</title>
+                <circle
+                  cx={x}
+                  cy={y}
+                  r={5.8}
+                  fill={fill}
+                  stroke="#ffffff"
+                  strokeWidth={1.3}
+                />
+                <text
+                  x={x}
+                  y={y + 2.6}
+                  textAnchor="middle"
+                  fill="#ffffff"
+                  fontSize="6.8"
+                  fontWeight="900"
+                  className="pointer-events-none"
+                >
+                  د
+                </text>
+              </g>
+            );
+          })}
+
           {/* Pending clicked coordinate pin */}
           {pendingCoords && (() => {
             const { x, y } = projectHormozgan(pendingCoords.lat, pendingCoords.lon, MAP_W, MAP_H);
@@ -305,6 +348,14 @@ export function LiveHighwayTrafficMap({
             <span className="h-2.5 w-2.5 rotate-45 rounded-[2px] bg-slate-700" />
             گزارش مردمی
           </span>
+          {speedCameras.length > 0 && (
+            <span className="inline-flex items-center gap-1 rounded-lg bg-white px-2 py-0.5 border border-slate-200">
+              <span className="h-3 w-3 rounded-full bg-amber-600 text-white text-[8px] font-bold inline-flex items-center justify-center">
+                د
+              </span>
+              سرعت‌سنج (کلیک برای خوانش)
+            </span>
+          )}
         </div>
         <span className="text-[11px] text-slate-500">
           برای فیلتر روی نام محور، یا برای ثبت گزارش لحظه‌ای روی نقطه دلخواه جاده کلیک کنید.

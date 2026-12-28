@@ -63,6 +63,12 @@ import {
   filterHighwaysBySector,
   SECTOR_LABELS_FA,
 } from '../utils/highwayTrafficMonitor.ts';
+import {
+  HORMOZGAN_SPEED_CAMERAS,
+  SPEED_CAMERA_TYPE_META,
+} from '../data/hormozganSpeedCameras.ts';
+import { playTrafficAlertChime } from '../utils/trafficVoiceAlerts.ts';
+import { speakPersianFluently } from '../utils/persianSpeech.ts';
 
 const PREF_KEY = 'hdp_traffic_voice_alert_prefs_v1';
 
@@ -898,6 +904,16 @@ export function CitizenHighwayTrafficCenter() {
           pendingCoords={customCoords}
           pickMode={mapPickMode}
           onTogglePickMode={() => setMapPickMode((prev) => !prev)}
+          speedCameras={HORMOZGAN_SPEED_CAMERAS}
+          onSelectCamera={(cam) => {
+            const typeLabel = SPEED_CAMERA_TYPE_META[cam.cameraType].labelFa;
+            const text = `${typeLabel} در ${cam.nameFa}. ${cam.entryGateFa ? `${cam.entryGateFa}. ` : ''}سرعت مجاز ${cam.speedLimitKmh} کیلومتر بر ساعت.`;
+            setLastSpokenText(text);
+            if (!prefs.enabled) return;
+            void (prefs.playChime ? playTrafficAlertChime(false) : Promise.resolve()).then(() =>
+              speakPersianFluently(text, { style: 'navigation', language: 'fa-IR' })
+            );
+          }}
           onSelectHighway={(hwId) =>
             setFilterHighway((prev) => (prev === hwId ? 'all' : hwId))
           }

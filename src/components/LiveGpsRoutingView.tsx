@@ -88,9 +88,13 @@ import {
   shouldSpeakSpeedAlert,
 } from '../utils/speedCameraAlerts.ts';
 import { playTrafficAlertChime } from '../utils/trafficVoiceAlerts.ts';
+import type { GpsTarget } from '../utils/globalSearch.ts';
+import { BandarAbbasCityRouter } from './BandarAbbasCityRouter.tsx';
+import { isInsideBandarAbbas } from '../utils/bandarAbbasRouting.ts';
 
 interface LiveGpsRoutingViewProps {
   records: GeoRecord[];
+  initialDestination?: GpsTarget | null;
 }
 
 interface RoutePointOption {
@@ -148,7 +152,10 @@ function buildRouteWaypoints(
   return pts;
 }
 
-export function LiveGpsRoutingView({ records }: LiveGpsRoutingViewProps) {
+export function LiveGpsRoutingView({
+  records,
+  initialDestination,
+}: LiveGpsRoutingViewProps) {
   // Real GPS / user location state
   const [userLat, setUserLat] = useState<number>(27.1832);
   const [userLon, setUserLon] = useState<number>(56.2666);
@@ -157,6 +164,7 @@ export function LiveGpsRoutingView({ records }: LiveGpsRoutingViewProps) {
   const [gpsStatusMsg, setGpsStatusMsg] = useState<string>('موقعیت پیش‌فرض: بندرعباس (برای ردیابی واقعی GPS را فعال کنید)');
   const [liveSpeedKmh, setLiveSpeedKmh] = useState<number>(0);
   const [liveHeadingDeg, setLiveHeadingDeg] = useState<number | null>(null);
+  const [routingScope, setRoutingScope] = useState<'city' | 'province'>('city');
 
   // Origin / Destination selection
   const [originKey, setOriginKey] = useState<string>('my-location');
@@ -239,7 +247,7 @@ export function LiveGpsRoutingView({ records }: LiveGpsRoutingViewProps) {
     return () => unsub();
   }, [verifiedUid]);
 
-  // All selectable route points (My Location + 7 province anchors + records)
+  // All selectable route points (deep-linked target + My Location + province anchors + records)
   const routeOptions = useMemo<RoutePointOption[]>(() => {
     const opts: RoutePointOption[] = [
       {
@@ -250,6 +258,18 @@ export function LiveGpsRoutingView({ records }: LiveGpsRoutingViewProps) {
         lon: userLon,
         kind: 'gps',
       },
+      ...(initialDestination
+        ? [
+            {
+              key: `deeplink-${initialDestination.id}`,
+              label: `${initialDestination.label} (${initialDestination.city})`,
+              city: initialDestination.city,
+              lat: initialDestination.lat,
+              lon: initialDestination.lon,
+              kind: 'record' as const,
+            },
+          ]
+        : []),
       ...HORMOZGAN_ANCHORS.map((a) => ({
         key: `anchor-${a.id}`,
         label: `${a.nameFa} (مرکز شهرستان/جزیره)`,
@@ -270,7 +290,17 @@ export function LiveGpsRoutingView({ records }: LiveGpsRoutingViewProps) {
         })),
     ];
     return opts;
-  }, [records, userLat, userLon]);
+  }, [records, userLat, userLon, initialDestination]);
+
+  useEffect(() => {
+    if (!initialDestination) return;
+    setDestinationKey(`deeplink-${initialDestination.id}`);
+    setSimProgress(0);
+    setSpeechLog(`مقصد از جست‌وجو یا نقشه تنظیم شد: ${initialDestination.label}`);
+    setRoutingScope(
+      isInsideBandarAbbas(initialDestination.lat, initialDestination.lon) ? 'city' : 'province'
+    );
+  }, [initialDestination]);
 
   const originPoint = useMemo(
     () => routeOptions.find((o) => o.key === originKey) ?? routeOptions[0],
@@ -787,6 +817,31 @@ export function LiveGpsRoutingView({ records }: LiveGpsRoutingViewProps) {
         </div>
 
         <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <div className="inline-flex rounded-xl bg-slate-100 dark:bg-slate-800 p-1 border border-slate-200 dark:border-slate-700 text-xs font-bold">
+            <button
+              type="button"
+              onClick={() => setRoutingScope('city')}
+              className={`px-3 py-1.5 rounded-lg transition cursor-pointer ${
+                routingScope === 'city'
+                  ? 'bg-teal-700 text-white shadow-xs'
+                  : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+              }`}
+            >
+              درون‌شهری بندرعباس
+            </button>
+            <button
+              type="button"
+              onClick={() => setRoutingScope('province')}
+              className={`px-3 py-1.5 rounded-lg transition cursor-pointer ${
+                routingScope === 'province'
+                  ? 'bg-teal-700 text-white shadow-xs'
+                  : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+              }`}
+            >
+              استانی و جزایر
+            </button>
+          </div>
+
           <button
             type="button"
             onClick={() => setGpsActive((prev) => !prev)}
@@ -800,23 +855,46 @@ export function LiveGpsRoutingView({ records }: LiveGpsRoutingViewProps) {
             {gpsActive ? 'قطع GPS' : 'موقعیت مکانی من (GPS)'}
           </button>
 
-          <button
-            type="button"
-            onClick={() =>
-              speakInstruction(
-                `فاصله تا ${destinationPoint.city} ${Math.round(
-                  vehicleTelemetry.remainingKm
-                )} کیلومتر، جهت ${bearingToDirectionFa(vehicleTelemetry.bearing)}.`
-              )
-            }
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-teal-700 hover:bg-teal-800 text-white text-xs font-bold transition cursor-pointer"
-          >
-            <Volume2 className="w-4 h-4" />
-            خوانش مسیر
-          </button>
+          {routingScope === 'province' && (
+            <button
+              type="button"
+              onClick={() =>
+                speakInstruction(
+                  `فاصله تا ${destinationPoint.city} ${Math.round(
+                    vehicleTelemetry.remainingKm
+                  )} کیلومتر، جهت ${bearingToDirectionFa(vehicleTelemetry.bearing)}.`
+                )
+              }
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-teal-700 hover:bg-teal-800 text-white text-xs font-bold transition cursor-pointer"
+            >
+              <Volume2 className="w-4 h-4" />
+              خوانش مسیر
+            </button>
+          )}
         </div>
       </div>
 
+      {routingScope === 'city' ? (
+        <BandarAbbasCityRouter
+          userLat={userLat}
+          userLon={userLon}
+          gpsActive={gpsActive}
+          gpsAccuracyM={gpsAccuracyM}
+          liveSpeedKmh={liveSpeedKmh}
+          onToggleGps={() => setGpsActive((prev) => !prev)}
+          initialDestCoords={
+            initialDestination
+              ? {
+                  lat: initialDestination.lat,
+                  lon: initialDestination.lon,
+                  label: initialDestination.label,
+                  nonce: initialDestination.nonce,
+                }
+              : null
+          }
+        />
+      ) : (
+      <>
       {/* Main Layout: Controls + Full Hormozgan Map */}
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
         {/* Route Origin / Destination & Vehicle Telemetry Panel */}
@@ -1798,6 +1876,8 @@ export function LiveGpsRoutingView({ records }: LiveGpsRoutingViewProps) {
           speakInstruction(`مسیریابی هوشمند به سمت ${target.name} تنظیم شد.`);
         }}
       />
+      </>
+      )}
     </div>
   );
 }
