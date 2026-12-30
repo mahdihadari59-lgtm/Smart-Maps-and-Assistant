@@ -41,6 +41,8 @@ import {
   buildBandariJsonlDataset,
 } from './src/data/bandariLexicon.ts';
 import {
+  getBandarAbbasDirectoryFromDb,
+  getBandarAbbasTrafficFromDb,
   getBandarLengehTrafficFromDb,
   getBandariDbStats,
   getDialectLearningFromDb,
@@ -177,6 +179,8 @@ async function startServer() {
       const sqlite = getSqliteDiagnostics();
       const postgres = await getPostgresDiagnostics();
       const lengeh = getBandarLengehTrafficFromDb();
+      const abbasTraffic = getBandarAbbasTrafficFromDb();
+      const abbasDir = getBandarAbbasDirectoryFromDb();
       res.setHeader('Cache-Control', 'no-store');
       res.json({
         ok: true,
@@ -184,6 +188,8 @@ async function startServer() {
         sqlite,
         postgres,
         bandarLengehSummary: lengeh.summary,
+        bandarAbbasSummary: abbasTraffic.summary,
+        bandarAbbasDirectorySummary: abbasDir.summary,
       });
     } catch {
       res.status(500).json({ error: 'خطا در خواندن وضعیت پایگاه‌های داده.' });
@@ -200,14 +206,19 @@ async function startServer() {
         const sqliteResult = syncAndOptimizeSqliteDb();
         const pgResult = await optimizeAndSyncPostgres(req.dbUser?.id);
         const lengeh = getBandarLengehTrafficFromDb();
+        const abbasTraffic = getBandarAbbasTrafficFromDb();
+        const abbasDir = getBandarAbbasDirectoryFromDb();
         res.json({
           ok: true,
           optimizedAt: sqliteResult.optimizedAt,
           sqlite: sqliteResult.diagnostics,
           postgres: pgResult.diagnostics,
           insertedBandarLengehPois: pgResult.insertedBandarLengehPois,
+          insertedBandarAbbasPois: pgResult.insertedBandarAbbasPois,
           createdPostgresIndexes: pgResult.createdIndexes,
           bandarLengehSummary: lengeh.summary,
+          bandarAbbasSummary: abbasTraffic.summary,
+          bandarAbbasDirectorySummary: abbasDir.summary,
         });
       } catch {
         res.status(500).json({ error: 'خطا در همگام‌سازی و بهینه‌سازی پایگاه داده.' });
@@ -236,6 +247,44 @@ async function startServer() {
       });
     } catch {
       res.status(500).json({ error: 'خطا در دریافت لایحه و لایه ترافیکی بندرلنگه.' });
+    }
+  });
+
+  app.get('/api/traffic/bandar-abbas', weatherRateLimit, (req, res) => {
+    try {
+      const payload = getBandarAbbasTrafficFromDb();
+      const rawZone = typeof req.query.zone === 'string' ? req.query.zone.trim().slice(0, 40) : '';
+      const rawQuery = typeof req.query.q === 'string' ? req.query.q.trim().slice(0, 80) : '';
+
+      const corridors = payload.corridors.filter((c) => {
+        if (rawZone && rawZone !== 'all' && c.zoneType !== rawZone) return false;
+        if (rawQuery && !c.nameFa.includes(rawQuery) && !c.code.toLowerCase().includes(rawQuery.toLowerCase())) {
+          return false;
+        }
+        return true;
+      });
+
+      res.setHeader('Cache-Control', 'public, max-age=120');
+      res.json({
+        ...payload,
+        corridors,
+      });
+    } catch {
+      res.status(500).json({ error: 'خطا در دریافت لایحه و لایه ترافیکی بندرعباس.' });
+    }
+  });
+
+  app.get('/api/counties/bandar-abbas/directory', weatherRateLimit, (req, res) => {
+    try {
+      const category = typeof req.query.category === 'string' ? req.query.category.trim().slice(0, 40) : 'all';
+      const specialty = typeof req.query.specialty === 'string' ? req.query.specialty.trim().slice(0, 60) : 'all';
+      const q = typeof req.query.q === 'string' ? req.query.q.trim().slice(0, 80) : '';
+
+      const payload = getBandarAbbasDirectoryFromDb({ category, specialty, q });
+      res.setHeader('Cache-Control', 'public, max-age=120');
+      res.json(payload);
+    } catch {
+      res.status(500).json({ error: 'خطا در دریافت دایرکتوری شهرستان بندرعباس.' });
     }
   });
 

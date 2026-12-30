@@ -37,6 +37,7 @@ import {
 } from '../data/hormozganWestAndStays';
 import { speakPersianFluently, stopPersianSpeech } from '../utils/persianSpeech';
 import { toPersianDigits } from '../utils/shamsiCalendar';
+import { BandarAbbasDirectoryPanel } from './BandarAbbasDirectoryPanel';
 
 import type { GpsTarget } from '../utils/globalSearch';
 
@@ -88,6 +89,7 @@ const COUNTIES_DATA: CountyData[] = [
     tourism: ['حمام گله‌داری', 'معبد هندوها', 'چشمه آبگرم گنو', 'پارک ساحلی غدیر', 'عمارت کلاه‌فرنگی و اسکله شهید حقانی'],
     routes: ['بلوار امام خمینی (ره)', 'بلوار ساحلی غدیر', 'محور بندرعباس - سیرجان', 'جاده ترانزیتی بندرعباس - میناب'],
     administration: 'فرمانداری بندرعباس، استانداری هرمزگان، اداره کل راه و شهرسازی، سازمان بنادر و دریانوردی',
+    guideCityKey: 'بندرعباس',
   },
   {
     id: 'qeshm',
@@ -1440,6 +1442,14 @@ export function CountiesKnowledgeView({
                   {matchedStays.map(renderStayCard)}
                 </div>
               </div>
+            )}
+
+            {/* Full SQLite-backed Bandar Abbas Directory (Hospitals, Clinics, Doctors, Pharmacies, Stores, Businesses) */}
+            {selectedCounty.id === 'bandar-abbas' && (
+              <BandarAbbasDirectoryPanel
+                onOpenBusinessMap={onOpenBusinessMap}
+                onNavigateGps={onNavigateGps}
+              />
             )}
           </div>
         </>

@@ -14,6 +14,7 @@ export function TrafficView() {
   const [alertsEnabled, setAlertsEnabled] = useState(true);
   const [dismissedAlerts, setDismissedAlerts] = useState<number[]>([]);
   const [selectedHighway, setSelectedHighway] = useState<'bandar-minab' | 'payambar-azam' | 'sahel-lengeh'>('bandar-minab');
+  const [trafficPlanCity, setTrafficPlanCity] = useState<'bandar-abbas' | 'bandar-lengeh'>('bandar-abbas');
   const [exportNotice, setExportNotice] = useState<string | null>(null);
 
   const realTimeAlerts = [
@@ -223,8 +224,36 @@ export function TrafficView() {
       {/* Voice alerts for Bandar Abbas urban & provincial entry speed cameras */}
       <TrafficSpeedCameraVoicePanel />
 
-      {/* SQLite-backed Bandar Lengeh Traffic Bill & Vector Layer */}
-      <BandarLengehTrafficPanel />
+      {/* SQLite-backed Bandar Abbas & Bandar Lengeh Traffic Bill & Vector Layer */}
+      <div className="space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2 bg-white border border-slate-200 rounded-2xl px-4 py-3">
+          <div className="flex items-center gap-2 text-xs font-bold text-slate-800">
+            <MapPin className="w-4 h-4 text-teal-700" />
+            انتخاب لایه ترافیکی و دوربین‌های ثبت تخلف در پایگاه داده SQLite:
+          </div>
+          <div className="flex items-center bg-slate-100 p-1 rounded-xl text-xs font-medium">
+            <button
+              type="button"
+              onClick={() => setTrafficPlanCity('bandar-abbas')}
+              className={`px-3 py-1.5 rounded-lg transition-colors cursor-pointer ${
+                trafficPlanCity === 'bandar-abbas' ? 'bg-teal-700 text-white shadow-xs font-bold' : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              شهرستان بندرعباس
+            </button>
+            <button
+              type="button"
+              onClick={() => setTrafficPlanCity('bandar-lengeh')}
+              className={`px-3 py-1.5 rounded-lg transition-colors cursor-pointer ${
+                trafficPlanCity === 'bandar-lengeh' ? 'bg-teal-700 text-white shadow-xs font-bold' : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              شهرستان بندر لنگه
+            </button>
+          </div>
+        </div>
+        <BandarLengehTrafficPanel city={trafficPlanCity} />
+      </div>
 
       {/* Advanced Congestion Forecasting Charts Section */}
       <div className="bg-white border border-slate-200 rounded-2xl p-6 space-y-6 shadow-xs">

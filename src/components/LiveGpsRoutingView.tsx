@@ -89,8 +89,26 @@ import {
 } from '../utils/speedCameraAlerts.ts';
 import { playTrafficAlertChime } from '../utils/trafficVoiceAlerts.ts';
 import type { GpsTarget } from '../utils/globalSearch.ts';
-import { BandarAbbasCityRouter } from './BandarAbbasCityRouter.tsx';
+import { BandarAbbasCityRouter, type CityHudSnapshot } from './BandarAbbasCityRouter.tsx';
+import { DriveModeHud } from './DriveModeHud.tsx';
+import { TripRecorderPanel } from './TripRecorderPanel.tsx';
 import { isInsideBandarAbbas } from '../utils/bandarAbbasRouting.ts';
+import {
+  computeRealGpsSpeed,
+  resolveSpeedAfterStaleness,
+  speedSourceLabelFa,
+  type GpsFixSample,
+  type SpeedSource,
+} from '../utils/gpsSpeedTracker.ts';
+import {
+  appendRealGpsPointToTrip,
+  finalizeTrip,
+  loadSavedTrips,
+  saveTrips,
+  startTripDraft,
+  type ActiveTripDraft,
+  type RecordedTrip,
+} from '../utils/tripRecorder.ts';
 
 interface LiveGpsRoutingViewProps {
   records: GeoRecord[];
@@ -163,8 +181,18 @@ export function LiveGpsRoutingView({
   const [gpsActive, setGpsActive] = useState<boolean>(false);
   const [gpsStatusMsg, setGpsStatusMsg] = useState<string>('موقعیت پیش‌فرض: بندرعباس (برای ردیابی واقعی GPS را فعال کنید)');
   const [liveSpeedKmh, setLiveSpeedKmh] = useState<number>(0);
+  const [liveSpeedSource, setLiveSpeedSource] = useState<SpeedSource>('none');
+  const [hasRealGpsFix, setHasRealGpsFix] = useState<boolean>(false);
+  const [lastGpsFixAt, setLastGpsFixAt] = useState<number | null>(null);
+  const prevGpsFixRef = useRef<GpsFixSample | null>(null);
   const [liveHeadingDeg, setLiveHeadingDeg] = useState<number | null>(null);
   const [routingScope, setRoutingScope] = useState<'city' | 'province'>('city');
+  const [hudOpen, setHudOpen] = useState<boolean>(false);
+  const [cityHudSnapshot, setCityHudSnapshot] = useState<CityHudSnapshot | null>(null);
+  const [activeTrip, setActiveTrip] = useState<ActiveTripDraft | null>(null);
+  const [savedTrips, setSavedTrips] = useState<RecordedTrip[]>(() => loadSavedTrips());
+  const [fuelRate, setFuelRate] = useState<number>(8.0);
+  const [tripElapsedSec, setTripElapsedSec] = useState<number>(0);
 
   // Origin / Destination selection
   const [originKey, setOriginKey] = useState<string>('my-location');
@@ -425,36 +453,146 @@ export function LiveGpsRoutingView({
     return () => window.clearInterval(timer);
   }, [isSimulating]);
 
-  // Real Geolocation watch
+  // Real Geolocation watch with hardware speed preference + Haversine fallback
   useEffect(() => {
-    if (!gpsActive) return;
+    if (!gpsActive) {
+      setLiveSpeedKmh(0);
+      setLiveSpeedSource('none');
+      setHasRealGpsFix(false);
+      setLastGpsFixAt(null);
+      setGpsAccuracyM(null);
+      prevGpsFixRef.current = null;
+      return;
+    }
     if (!('geolocation' in navigator)) {
       setGpsStatusMsg('مرورگر شما از GPS پشتیبانی نمی‌کند؛ می‌توانید مبدأ را از لیست انتخاب کنید.');
       setGpsActive(false);
       return;
     }
 
-    setGpsStatusMsg('در حال دریافت موقعیت لحظه‌ای GPS...');
+    setGpsStatusMsg('در حال دریافت سیگنال واقعی GPS خودرو...');
     const watchId = navigator.geolocation.watchPosition(
       (pos) => {
-        setUserLat(pos.coords.latitude);
-        setUserLon(pos.coords.longitude);
-        setGpsAccuracyM(Math.round(pos.coords.accuracy));
-        if (pos.coords.speed !== null && Number.isFinite(pos.coords.speed)) {
-          setLiveSpeedKmh(Math.max(0, Math.round(pos.coords.speed * 3.6)));
+        const nowMs = pos.timestamp || Date.now();
+        const accuracyM = Number.isFinite(pos.coords.accuracy)
+          ? Math.round(pos.coords.accuracy)
+          : null;
+        const currFix: GpsFixSample = {
+          lat: pos.coords.latitude,
+          lon: pos.coords.longitude,
+          timestampMs: nowMs,
+          accuracyM,
+          sensorSpeedMs:
+            pos.coords.speed !== null && Number.isFinite(pos.coords.speed)
+              ? pos.coords.speed
+              : null,
+          headingDeg:
+            pos.coords.heading !== null && Number.isFinite(pos.coords.heading)
+              ? pos.coords.heading
+              : null,
+        };
+
+        const computed = computeRealGpsSpeed(prevGpsFixRef.current, currFix);
+        prevGpsFixRef.current = currFix;
+
+        setUserLat(currFix.lat);
+        setUserLon(currFix.lon);
+        setGpsAccuracyM(accuracyM);
+        setHasRealGpsFix(true);
+        setLastGpsFixAt(Date.now());
+        setLiveSpeedKmh(computed.speedKmh);
+        setLiveSpeedSource(computed.source);
+        setActiveTrip((prev) => {
+          if (!prev) return prev;
+          const appended = appendRealGpsPointToTrip(prev, {
+            lat: currFix.lat,
+            lon: currFix.lon,
+            timestampMs: currFix.timestampMs,
+            speedKmh: computed.speedKmh,
+            accuracyM,
+          });
+          return appended.draft;
+        });
+        if (computed.headingDeg !== null) {
+          setLiveHeadingDeg(computed.headingDeg);
         }
-        if (pos.coords.heading !== null && Number.isFinite(pos.coords.heading)) {
-          setLiveHeadingDeg(Math.round(pos.coords.heading));
-        }
-        setGpsStatusMsg(`GPS متصل (دقت حدود ±${toPersianDigits(Math.round(pos.coords.accuracy))} متر)`);
+        setGpsStatusMsg(
+          `GPS واقعی متصل (دقت ±${toPersianDigits(accuracyM ?? 0)} متر · ${speedSourceLabelFa(computed.source)})`
+        );
       },
       (err) => {
-        setGpsStatusMsg(`دسترسی GPS برقرار نشد (${err.message || 'مجوز رد شد'})؛ موقعیت دستی فعال است.`);
+        const reason =
+          err.code === 1
+            ? 'مجوز دسترسی به موقعیت مکانی در مرورگر رد شد'
+            : err.code === 2
+              ? 'سیگنال موقعیت‌یاب در دسترس نیست (خارج از پوشش GPS)'
+              : 'زمان انتظار دریافت GPS تمام شد';
+        setGpsStatusMsg(`خطای GPS: ${reason}. برای سرعت واقعی، دسترسی Location دستگاه را روشن کنید.`);
       },
-      { enableHighAccuracy: true, timeout: 8000, maximumAge: 2000 }
+      { enableHighAccuracy: true, timeout: 10000, maximumAge: 1000 }
     );
     return () => navigator.geolocation.clearWatch(watchId);
   }, [gpsActive]);
+
+  // Decay speed to 0 km/h if no fresh GPS fix arrives (vehicle stopped / signal lost)
+  useEffect(() => {
+    if (!gpsActive) return;
+    const id = window.setInterval(() => {
+      if (lastGpsFixAt === null) return;
+      setLiveSpeedKmh((prev) => resolveSpeedAfterStaleness(prev, lastGpsFixAt, Date.now(), 8000));
+    }, 2000);
+    return () => window.clearInterval(id);
+  }, [gpsActive, lastGpsFixAt]);
+
+  // Live elapsed timer for active trip recording
+  useEffect(() => {
+    if (!activeTrip) {
+      setTripElapsedSec(0);
+      return;
+    }
+    const id = window.setInterval(() => {
+      setTripElapsedSec(Math.max(0, Math.round((Date.now() - activeTrip.startedAtMs) / 1000)));
+    }, 1000);
+    return () => window.clearInterval(id);
+  }, [activeTrip]);
+
+  const handleStartTrip = useCallback((titleFa: string) => {
+    setGpsActive(true);
+    setActiveTrip(startTripDraft(titleFa, fuelRate, Date.now()));
+  }, [fuelRate]);
+
+  const handleStopTrip = useCallback(() => {
+    setActiveTrip((curr) => {
+      if (!curr) return null;
+      const finalized = finalizeTrip(curr, Date.now());
+      setSavedTrips((prev) => {
+        const next = [finalized, ...prev];
+        saveTrips(next);
+        return next;
+      });
+      return null;
+    });
+  }, []);
+
+  const handleDeleteTrip = useCallback((id: string) => {
+    setSavedTrips((prev) => {
+      const next = prev.filter((t) => t.id !== id);
+      saveTrips(next);
+      return next;
+    });
+  }, []);
+
+  const handleToggleTripRecording = useCallback(() => {
+    if (activeTrip) {
+      handleStopTrip();
+    } else {
+      handleStartTrip(
+        routingScope === 'city'
+          ? `سفر بندرعباس`
+          : `سفر به ${destinationPoint.city}`
+      );
+    }
+  }, [activeTrip, handleStopTrip, handleStartTrip, routingScope, destinationPoint.city]);
 
   // Fetch live weather for active user/origin coordinate
   const weatherLatKey = Math.round(vehicleTelemetry.lat * 20) / 20;
@@ -490,6 +628,19 @@ export function LiveGpsRoutingView({
 
   // Speed-limit & speed-camera proximity monitoring
   const effectiveSpeedKmh = testSpeedOverride ?? vehicleTelemetry.speedKmh;
+  const effectiveSpeedSource: SpeedSource =
+    testSpeedOverride !== null
+      ? 'manual'
+      : isSimulating
+        ? 'demo'
+        : gpsActive && hasRealGpsFix
+          ? liveSpeedSource
+          : 'none';
+  const realProgressRatio = isSimulating
+    ? simProgress
+    : isNavigating && totalDistanceKm > 0
+      ? Math.max(0, Math.min(1, 1 - vehicleTelemetry.remainingKm / totalDistanceKm))
+      : 0;
   const nearestCamera = useMemo(
     () => findNearestSpeedCamera(vehicleTelemetry.lat, vehicleTelemetry.lon),
     [vehicleTelemetry.lat, vehicleTelemetry.lon]
@@ -567,14 +718,12 @@ export function LiveGpsRoutingView({
   const handleStartNavigation = () => {
     setIsNavigating(true);
     setGpsActive(true);
+    setOriginKey('my-location');
+    setIsSimulating(false);
+    setTestSpeedOverride(null);
     setSimProgress(0);
-    setIsSimulating(true);
     speakInstruction(
-      `مسیریابی از ${originPoint.city} به سمت ${destinationPoint.label} آغاز شد. مسافت تقریبی ${Math.round(
-        totalDistanceKm
-      )} کیلومتر و زمان حدود ${totalDurationMin} دقیقه است. جهت حرکت: ${bearingToDirectionFa(
-        totalBearingDeg
-      )}.`
+      `ناوبری واقعی با GPS به سمت ${destinationPoint.label} آغاز شد. موقعیت و سرعت خودرو صرفاً از سنسور واقعی دستگاه دریافت می‌شود.`
     );
   };
 
@@ -844,6 +993,15 @@ export function LiveGpsRoutingView({
 
           <button
             type="button"
+            onClick={() => setHudOpen(true)}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold transition cursor-pointer border bg-indigo-700 hover:bg-indigo-800 text-white border-indigo-700"
+          >
+            <Maximize2 className="w-4 h-4" />
+            حالت HUD رانندگی
+          </button>
+
+          <button
+            type="button"
             onClick={() => setGpsActive((prev) => !prev)}
             className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold transition cursor-pointer border ${
               gpsActive
@@ -881,7 +1039,10 @@ export function LiveGpsRoutingView({
           gpsActive={gpsActive}
           gpsAccuracyM={gpsAccuracyM}
           liveSpeedKmh={liveSpeedKmh}
+          liveSpeedSource={liveSpeedSource}
+          hasRealGpsFix={hasRealGpsFix}
           onToggleGps={() => setGpsActive((prev) => !prev)}
+          onHudSnapshot={setCityHudSnapshot}
           initialDestCoords={
             initialDestination
               ? {
@@ -984,6 +1145,13 @@ export function LiveGpsRoutingView({
               </div>
             </div>
 
+            {/* Demo Warning Banner */}
+            {(isSimulating || testSpeedOverride !== null) && (
+              <div className="rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-[11px] font-bold text-amber-900">
+                حالت شبیه‌سازی آزمایشی فعال است — موقعیت و سرعت نمایشی واقعی نیستند.
+              </div>
+            )}
+
             {/* Vehicle Controls */}
             <div className="flex items-center gap-2">
               {!isNavigating ? (
@@ -992,8 +1160,8 @@ export function LiveGpsRoutingView({
                   onClick={handleStartNavigation}
                   className="flex-1 inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-teal-800 hover:bg-teal-900 text-white font-bold rounded-xl text-xs transition cursor-pointer"
                 >
-                  <Play className="w-4 h-4 fill-current" />
-                  شروع ناوبری و حرکت خودرو
+                  <LocateFixed className="w-4 h-4" />
+                  شروع ناوبری واقعی (GPS)
                 </button>
               ) : (
                 <button
@@ -1002,31 +1170,39 @@ export function LiveGpsRoutingView({
                   className="flex-1 inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-rose-600 hover:bg-rose-700 text-white font-bold rounded-xl text-xs transition cursor-pointer"
                 >
                   <Square className="w-4 h-4 fill-current" />
-                  توقف ناوبری
+                  توقف ناوبری واقعی
                 </button>
               )}
 
               <button
                 type="button"
                 onClick={() => setIsSimulating((prev) => !prev)}
-                title={isSimulating ? 'توقف شبیه‌سازی حرکت خودرو' : 'پیش‌نمایش حرکت خودرو روی مسیر'}
-                className="inline-flex items-center justify-center gap-1 px-3 py-2.5 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-800 text-xs font-semibold transition cursor-pointer"
+                title={isSimulating ? 'توقف شبیه‌سازی آزمایشی' : 'پیش‌نمایش دمو (موقعیت واقعی نیست)'}
+                className={`inline-flex items-center justify-center gap-1 px-3 py-2.5 rounded-xl border text-xs font-semibold transition cursor-pointer ${
+                  isSimulating
+                    ? 'border-amber-400 bg-amber-100 text-amber-900'
+                    : 'border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-800'
+                }`}
               >
                 {isSimulating ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4" />}
-                <span>{isSimulating ? 'مکث' : 'پایش'}</span>
+                <span>{isSimulating ? 'توقف دمو' : 'شبیه‌سازی دمو'}</span>
               </button>
             </div>
 
             {/* Progress Bar */}
             <div className="space-y-1">
               <div className="flex items-center justify-between text-[11px] text-slate-600 tabular-nums">
-                <span>پیشرفت پایش خودرو روی مسیر</span>
-                <span>{toPersianDigits(Math.round(simProgress * 100))}٪</span>
+                <span>
+                  {isSimulating ? 'پیشرفت شبیه‌سازی آزمایشی' : 'پیشرفت واقعی روی مسیر'}
+                </span>
+                <span>{toPersianDigits(Math.round(realProgressRatio * 100))}٪</span>
               </div>
               <div className="h-1.5 rounded-full bg-slate-100 overflow-hidden">
                 <div
-                  className="h-full bg-teal-700 transition-all duration-150 motion-reduce:transition-none"
-                  style={{ width: `${Math.round(simProgress * 100)}%` }}
+                  className={`h-full transition-all duration-150 motion-reduce:transition-none ${
+                    isSimulating ? 'bg-amber-500' : 'bg-teal-700'
+                  }`}
+                  style={{ width: `${Math.round(realProgressRatio * 100)}%` }}
                 />
               </div>
             </div>
@@ -1051,11 +1227,24 @@ export function LiveGpsRoutingView({
                 {vehicleTelemetry.lat.toFixed(4)}°N, {vehicleTelemetry.lon.toFixed(4)}°E
               </span>
             </div>
-            {gpsAccuracyM !== null && (
-              <div className="text-[11px] text-emerald-700 tabular-nums">
-                دقت سیگنال GPS واقعی: ±{toPersianDigits(gpsAccuracyM)} متر
-              </div>
-            )}
+            <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+              <span
+                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full font-semibold ${
+                  effectiveSpeedSource === 'gps_sensor' || effectiveSpeedSource === 'gps_computed'
+                    ? 'bg-emerald-100 text-emerald-800'
+                    : effectiveSpeedSource === 'demo' || effectiveSpeedSource === 'manual'
+                      ? 'bg-amber-100 text-amber-900'
+                      : 'bg-slate-100 text-slate-600'
+                }`}
+              >
+                {speedSourceLabelFa(effectiveSpeedSource)}
+              </span>
+              {gpsAccuracyM !== null && (
+                <span className="text-emerald-700 tabular-nums">
+                  دقت GPS: ±{toPersianDigits(gpsAccuracyM)} متر
+                </span>
+              )}
+            </div>
           </div>
 
           {/* Speed Limit & Speed Camera Voice Alert Card */}
@@ -1871,13 +2060,81 @@ export function LiveGpsRoutingView({
           }
           setIsNavigating(true);
           setGpsActive(true);
+          setOriginKey('my-location');
           setSimProgress(0);
-          setIsSimulating(true);
-          speakInstruction(`مسیریابی هوشمند به سمت ${target.name} تنظیم شد.`);
+          setIsSimulating(false);
+          setTestSpeedOverride(null);
+          speakInstruction(`مسیریابی واقعی با GPS به سمت ${target.name} تنظیم شد.`);
         }}
       />
       </>
       )}
+
+      {/* Real-GPS Trip Recorder & History Panel (shared across City & Province routing) */}
+      <TripRecorderPanel
+        activeTrip={activeTrip}
+        elapsedSec={tripElapsedSec}
+        fuelRate={fuelRate}
+        onChangeFuelRate={setFuelRate}
+        savedTrips={savedTrips}
+        onStartTrip={handleStartTrip}
+        onStopTrip={handleStopTrip}
+        onDeleteTrip={handleDeleteTrip}
+      />
+
+      {/* Fullscreen Drive Mode HUD with Screen Wake Lock */}
+      <DriveModeHud
+        open={hudOpen}
+        onClose={() => setHudOpen(false)}
+        speedKmh={routingScope === 'city' && cityHudSnapshot ? cityHudSnapshot.speedKmh : effectiveSpeedKmh}
+        speedLimitKmh={
+          routingScope === 'city' && cityHudSnapshot ? cityHudSnapshot.speedLimitKmh : activeSpeedLimitKmh
+        }
+        speedSource={
+          routingScope === 'city' && cityHudSnapshot ? cityHudSnapshot.speedSource : effectiveSpeedSource
+        }
+        gpsActive={gpsActive}
+        gpsAccuracyM={gpsAccuracyM}
+        onToggleGps={() => setGpsActive((prev) => !prev)}
+        voiceEnabled={voiceAssistantActive}
+        onToggleVoice={() => setVoiceAssistantActive((prev) => !prev)}
+        destinationLabel={
+          routingScope === 'city' && cityHudSnapshot
+            ? cityHudSnapshot.destinationLabel
+            : destinationPoint.label
+        }
+        nextInstructionFa={
+          routingScope === 'city' && cityHudSnapshot
+            ? cityHudSnapshot.nextInstructionFa
+            : `حرکت به سمت ${destinationPoint.city} — جهت ${bearingToDirectionFa(vehicleTelemetry.bearing)}`
+        }
+        remainingKm={
+          routingScope === 'city' && cityHudSnapshot
+            ? cityHudSnapshot.remainingKm
+            : vehicleTelemetry.remainingKm
+        }
+        remainingMin={
+          routingScope === 'city' && cityHudSnapshot
+            ? cityHudSnapshot.remainingMin
+            : vehicleTelemetry.remainingMin
+        }
+        nearestCameraName={
+          routingScope === 'city' && cityHudSnapshot
+            ? cityHudSnapshot.nearestCameraName
+            : nearestCamera?.camera.nameFa ?? null
+        }
+        nearestCameraDistanceM={
+          routingScope === 'city' && cityHudSnapshot
+            ? cityHudSnapshot.nearestCameraDistanceM
+            : nearestCamera?.distanceM ?? null
+        }
+        offRouteDistanceM={
+          routingScope === 'city' && cityHudSnapshot ? cityHudSnapshot.offRouteDistanceM : null
+        }
+        onReroute={routingScope === 'city' ? cityHudSnapshot?.onReroute : undefined}
+        isRecordingTrip={Boolean(activeTrip)}
+        onToggleTripRecording={handleToggleTripRecording}
+      />
     </div>
   );
 }

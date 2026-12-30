@@ -168,7 +168,7 @@ export function VirtualTourGuide({
   );
 
   const speakText = useCallback(
-    (text: string, title?: string) => {
+    (text: string, title?: string, styleOverride?: 'dialect_guide' | 'tour_guide') => {
       if (title !== undefined) setTranscriptTitle(title);
       setTranscriptText(text);
       stopSpeech();
@@ -176,10 +176,11 @@ export function VirtualTourGuide({
       const normalized = normalizePersianForSpeech(text, langMeta.bcp47);
       const endpoint =
         useElevenLabs && elevenAvailable ? '/api/tts/elevenlabs' : '/api/tts/persian';
+      const ttsStyle = styleOverride ?? (language === 'bnd' ? 'dialect_guide' : 'tour_guide');
       const payload =
         endpoint === '/api/tts/elevenlabs'
           ? { text: normalized }
-          : { text: normalized, style: 'tour_guide', language: langMeta.bcp47 };
+          : { text: normalized, style: ttsStyle, language: langMeta.bcp47 };
 
       setIsLoadingAudio(true);
       fetch(endpoint, {
@@ -220,7 +221,7 @@ export function VirtualTourGuide({
           speakWithBrowser(normalized);
         });
     },
-    [elevenAvailable, langMeta.bcp47, rate, speakWithBrowser, stopSpeech, useElevenLabs]
+    [elevenAvailable, langMeta.bcp47, language, rate, speakWithBrowser, stopSpeech, useElevenLabs]
   );
 
   // Stop speech when unmounting
@@ -480,7 +481,7 @@ export function VirtualTourGuide({
                 key={topic}
                 type="button"
                 onClick={() => handleQuickTopic(topic)}
-                className={`rounded-xl border px-3 py-2 text-xs font-semibold transition cursor-pointer ${
+                className={`hdp-card-lift rounded-xl border px-3 py-2 text-xs font-semibold cursor-pointer ${
                   isSelected
                     ? 'border-emerald-400 bg-emerald-500/20 text-emerald-200'
                     : 'border-white/15 bg-white/5 text-slate-100 hover:border-emerald-400/50 hover:bg-white/10'
@@ -492,6 +493,54 @@ export function VirtualTourGuide({
           })}
         </div>
       </div>
+
+      {/* Local Hormozgan / Bandari Dialect Mini-Glossary */}
+      {scene.localGlossary.length > 0 && (
+        <div className="mt-5 border-t border-white/10 pt-4 space-y-2.5" dir="rtl">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="text-[11px] font-bold text-amber-200">
+              واژه‌نامه محلی و گویش بندری این صحنه (برای شنیدن تلفظ کلیک کنید):
+            </div>
+            {language !== 'bnd' && (
+              <button
+                type="button"
+                onClick={() => onLanguageChange('bnd')}
+                className="text-[11px] font-bold text-emerald-300 underline decoration-emerald-400/50 underline-offset-4 hover:text-emerald-200 cursor-pointer"
+              >
+                تغییر تور لیدر به گویش بندری
+              </button>
+            )}
+          </div>
+          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
+            {scene.localGlossary.map((entry) => (
+              <button
+                key={entry.term}
+                type="button"
+                onClick={() =>
+                  speakText(
+                    `${entry.term}. یعنی: ${entry.meaningFa}. مثال: ${entry.sampleSentenceFa}`,
+                    `واژه محلی: ${entry.term}`,
+                    'dialect_guide'
+                  )
+                }
+                className="hdp-card-lift group text-right rounded-2xl border border-white/15 bg-white/5 p-3 hover:border-amber-300/60 hover:bg-white/10 cursor-pointer"
+              >
+                <span className="hdp-sheen-layer" aria-hidden="true" />
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-sm font-extrabold text-amber-200">{entry.term}</span>
+                  <Volume2 className="hdp-icon-nudge h-3.5 w-3.5 shrink-0 text-emerald-300" />
+                </div>
+                <div className="mt-1 text-[11px] font-medium text-slate-200 leading-snug">
+                  {entry.meaningFa}
+                </div>
+                <div className="mt-1.5 text-[10px] text-indigo-200/90 leading-relaxed line-clamp-2">
+                  «{entry.sampleSentenceFa}»
+                </div>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
     </section>
   );
 }

@@ -3,8 +3,34 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { Sparkles, MapPin, ShieldAlert, Video, Database, Network, Cpu, Navigation, BookOpen, Compass, Sun, Waves, Anchor } from 'lucide-react';
+import { useMemo } from 'react';
+import {
+  Sparkles,
+  ShieldAlert,
+  Video,
+  Database,
+  Network,
+  Cpu,
+  Navigation,
+  BookOpen,
+  Compass,
+  Sun,
+  Waves,
+  RefreshCw,
+  Stethoscope,
+  Building2,
+  Store,
+  Hospital,
+  Pill,
+  Utensils,
+  Hotel,
+  Briefcase,
+  Cloud,
+} from 'lucide-react';
 import type { GeoRecord, EnrichmentLogEntry } from '../types/geo';
+import { useDatabaseDashboardStats } from '../hooks/useDatabaseDashboardStats.ts';
+import { computeDashboardMetrics } from '../utils/dashboardMetrics.ts';
+import { HomeTourismGuidePanel } from './HomeTourismGuidePanel.tsx';
 
 interface DashboardViewProps {
   records: GeoRecord[];
@@ -12,12 +38,95 @@ interface DashboardViewProps {
   onNavigateTab: (tab: string) => void;
 }
 
+const fa = (n: number) => n.toLocaleString('fa-IR');
+
 export function DashboardView({ records, logs, onNavigateTab }: DashboardViewProps) {
-  const totalPois = records.filter(r => r.tableName === 'pois').length;
-  const totalMarkets = records.filter(r => r.tableName === 'markets').length;
-  const totalSchools = records.filter(r => r.tableName === 'schools').length;
-  const enrichedCount = records.filter(r => r.status === 'enriched' || r.status === 'manual').length;
-  const coveragePercent = Math.round((enrichedCount / (records.length || 1)) * 100);
+  const { status, firestoreCounts, loading, refresh } = useDatabaseDashboardStats();
+
+  const metrics = useMemo(
+    () => computeDashboardMetrics(status, firestoreCounts, records),
+    [status, firestoreCounts, records]
+  );
+
+  const lastCheckedLabel = useMemo(() => {
+    if (!metrics.checkedAt) return null;
+    const d = new Date(metrics.checkedAt);
+    if (Number.isNaN(d.getTime())) return null;
+    return d.toLocaleTimeString('fa-IR', { hour: '2-digit', minute: '2-digit' });
+  }, [metrics.checkedAt]);
+
+  const serviceCategories = [
+    {
+      label: 'بیمارستان',
+      count: metrics.bandarAbbasDir.hospitalsCount,
+      icon: Hospital,
+      tone: 'bg-rose-50 text-rose-700 border-rose-200',
+      tab: 'counties',
+    },
+    {
+      label: 'درمانگاه شبانه‌روزی',
+      count: metrics.bandarAbbasDir.clinicsCount,
+      icon: Building2,
+      tone: 'bg-pink-50 text-pink-700 border-pink-200',
+      tab: 'counties',
+    },
+    {
+      label: 'پزشک متخصص',
+      count: metrics.bandarAbbasDir.doctorsCount,
+      icon: Stethoscope,
+      tone: 'bg-indigo-50 text-indigo-700 border-indigo-200',
+      tab: 'counties',
+    },
+    {
+      label: 'ساختمان پزشکان',
+      count: metrics.bandarAbbasDir.medicalBuildingsCount,
+      icon: Building2,
+      tone: 'bg-violet-50 text-violet-700 border-violet-200',
+      tab: 'counties',
+    },
+    {
+      label: 'داروخانه و دندانپزشکی',
+      count: metrics.bandarAbbasDir.pharmaciesCount + metrics.bandarAbbasDir.dentalCount,
+      icon: Pill,
+      tone: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+      tab: 'counties',
+    },
+    {
+      label: 'فروشگاه و مال مدرن',
+      count: metrics.bandarAbbasDir.storesCount,
+      icon: Store,
+      tone: 'bg-sky-50 text-sky-700 border-sky-200',
+      tab: 'business',
+    },
+    {
+      label: 'بازار سنتی و تخصصی',
+      count: metrics.bandarAbbasDir.bazaarsCount,
+      icon: Store,
+      tone: 'bg-amber-50 text-amber-800 border-amber-200',
+      tab: 'business',
+    },
+    {
+      label: 'هتل و اقامتگاه',
+      count: metrics.bandarAbbasDir.hotelsCount,
+      icon: Hotel,
+      tone: 'bg-cyan-50 text-cyan-800 border-cyan-200',
+      tab: 'business',
+    },
+    {
+      label: 'رستوران و غذاخوری',
+      count: metrics.bandarAbbasDir.restaurantsCount,
+      icon: Utensils,
+      tone: 'bg-orange-50 text-orange-800 border-orange-200',
+      tab: 'business',
+    },
+    {
+      label: 'کسب‌وکار و خدمات کلیدی',
+      count: metrics.bandarAbbasDir.businessesCount,
+      icon: Briefcase,
+      tone: 'bg-teal-50 text-teal-800 border-teal-200',
+      tab: 'business',
+    },
+  ];
 
   return (
     <div className="space-y-6" dir="rtl">
@@ -57,20 +166,22 @@ export function DashboardView({ records, logs, onNavigateTab }: DashboardViewPro
 
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-2">
             <div className="bg-white/10 border border-white/10 rounded-2xl p-3 text-center backdrop-blur-xs">
-              <div className="text-[10px] text-amber-300">مناطق تحت پوشش</div>
-              <div className="text-sm font-extrabold mt-0.5">۱۳ شهرستان استان</div>
+              <div className="text-[10px] text-amber-300">بانک جامع بندرعباس</div>
+              <div className="text-sm font-extrabold mt-0.5">{fa(metrics.bandarAbbasDir.totalEntries)} مرکز و خدمت</div>
             </div>
             <div className="bg-white/10 border border-white/10 rounded-2xl p-3 text-center backdrop-blur-xs">
-              <div className="text-[10px] text-cyan-300">جزایر استراتژیک</div>
-              <div className="text-sm font-extrabold mt-0.5">قشم، کیش، هرمز، ابوموسی</div>
+              <div className="text-[10px] text-cyan-300">کسب‌وکارهای ثبت‌شده</div>
+              <div className="text-sm font-extrabold mt-0.5">{fa(metrics.totalBusinessesRegistry)} صنف و مکان</div>
             </div>
             <div className="bg-white/10 border border-white/10 rounded-2xl p-3 text-center backdrop-blur-xs">
-              <div className="text-[10px] text-teal-300">دوربین‌های ترافیکی</div>
-              <div className="text-sm font-extrabold mt-0.5">۵۶ دوربین برخط</div>
+              <div className="text-[10px] text-teal-300">دوربین‌های پایش ترافیک</div>
+              <div className="text-sm font-extrabold mt-0.5">{fa(metrics.totalTrackedCameras)} دوربین ثبت‌شده</div>
             </div>
             <div className="bg-white/10 border border-white/10 rounded-2xl p-3 text-center backdrop-blur-xs">
-              <div className="text-[10px] text-emerald-300">موتور پایگاه داده</div>
-              <div className="text-sm font-extrabold mt-0.5">Cloud SQL / SQLite</div>
+              <div className="text-[10px] text-emerald-300">رکوردهای SQLite</div>
+              <div className="text-sm font-extrabold mt-0.5">
+                {metrics.sqliteRows !== null ? `${fa(metrics.sqliteRows)} رکورد` : 'در حال دریافت...'}
+              </div>
             </div>
           </div>
 
@@ -89,57 +200,251 @@ export function DashboardView({ records, logs, onNavigateTab }: DashboardViewPro
               className="inline-flex items-center gap-2 px-5 py-3 bg-teal-700/80 hover:bg-teal-700 text-white text-xs sm:text-sm font-bold rounded-2xl transition-all border border-teal-500/50 cursor-pointer shadow-md"
             >
               <Compass className="w-4 h-4 text-cyan-300" />
-              دانش‌نامه ۱۳ شهرستان استان
+              دانش‌نامه ۱۳ شهرستان و بندرعباس
             </button>
           </div>
         </div>
       </div>
 
-      {/* KPI Stats Grid */}
+      {/* Live KPI Stats Grid */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-xs space-y-2">
+        <button
+          type="button"
+          onClick={() => onNavigateTab('database')}
+          className="hdp-card-lift hdp-card-reveal hdp-delay-1 group text-right bg-white border border-slate-200 hover:border-teal-500 rounded-2xl p-5 shadow-xs space-y-2 cursor-pointer"
+        >
+          <span className="hdp-sheen-layer" aria-hidden="true" />
           <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-slate-500">مجموع رکوردهای پایگاه داده</span>
-            <Database className="w-4 h-4 text-teal-700" />
+            <span className="text-xs font-medium text-slate-500">مجموع رکوردهای SQLite</span>
+            <Database className="hdp-icon-nudge w-4 h-4 text-teal-700" />
           </div>
-          <div className="text-2xl font-bold font-mono text-slate-900">{records.length + 420}</div>
+          <div className="text-2xl font-bold font-mono text-slate-900">
+            {metrics.sqliteRows !== null ? fa(metrics.sqliteRows) : fa(metrics.totalGeoRecords)}
+          </div>
           <div className="text-[11px] text-slate-500">
-            اماکن {totalPois} · بازارها {totalMarkets} · مدارس {totalSchools}
+            {metrics.sqliteTables > 0
+              ? `${fa(metrics.sqliteTables)} جدول · ${fa(metrics.sqliteIndexes)} ایندکس`
+              : `اماکن ${fa(metrics.poisCount)} · بازارها ${fa(metrics.marketsCount)} · مدارس ${fa(metrics.schoolsCount)}`}
           </div>
-        </div>
+        </button>
 
-        <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-xs space-y-2">
+        <button
+          type="button"
+          onClick={() => onNavigateTab('counties')}
+          className="hdp-card-lift hdp-card-reveal hdp-delay-2 group text-right bg-white border border-slate-200 hover:border-rose-400 rounded-2xl p-5 shadow-xs space-y-2 cursor-pointer"
+        >
+          <span className="hdp-sheen-layer" aria-hidden="true" />
           <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-slate-500">پوشش نام‌گذاری و تایید</span>
-            <Sparkles className="w-4 h-4 text-emerald-600" />
+            <span className="text-xs font-medium text-slate-500">بانک خدمات بندرعباس</span>
+            <Hospital className="hdp-icon-nudge w-4 h-4 text-rose-600" />
           </div>
-          <div className="text-2xl font-bold font-mono text-emerald-700">{coveragePercent}%</div>
+          <div className="text-2xl font-bold font-mono text-rose-700">
+            {fa(metrics.bandarAbbasDir.totalEntries)} مرکز
+          </div>
+          <div className="text-[11px] text-slate-500">
+            {fa(metrics.bandarAbbasDir.hospitalsCount)} بیمارستان · {fa(metrics.bandarAbbasDir.doctorsCount)} پزشک · {fa(metrics.bandarAbbasDir.storesCount + metrics.bandarAbbasDir.bazaarsCount)} بازار و مال
+          </div>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => onNavigateTab('traffic')}
+          className="hdp-card-lift hdp-card-reveal hdp-delay-3 group text-right bg-white border border-slate-200 hover:border-sky-500 rounded-2xl p-5 shadow-xs space-y-2 cursor-pointer"
+        >
+          <span className="hdp-sheen-layer" aria-hidden="true" />
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-medium text-slate-500">دوربین‌ها و محورهای ترافیکی</span>
+            <Video className="hdp-icon-nudge w-4 h-4 text-sky-600" />
+          </div>
+          <div className="text-2xl font-bold font-mono text-sky-700">
+            {fa(metrics.totalTrackedCameras)} دوربین
+          </div>
+          <div className="text-[11px] text-slate-500">
+            {fa(metrics.totalCorridors)} محور ({fa(metrics.totalCorridorLengthKm)} کم) · {fa(metrics.totalBillArticles)} بند مصوبه
+          </div>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => onNavigateTab('business')}
+          className="hdp-card-lift hdp-card-reveal hdp-delay-4 group text-right bg-white border border-slate-200 hover:border-emerald-500 rounded-2xl p-5 shadow-xs space-y-2 cursor-pointer"
+        >
+          <span className="hdp-sheen-layer" aria-hidden="true" />
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-medium text-slate-500">کسب‌وکارها و پوشش مکانی</span>
+            <Sparkles className="hdp-icon-nudge w-4 h-4 text-emerald-600" />
+          </div>
+          <div className="text-2xl font-bold font-mono text-emerald-700">
+            {fa(metrics.totalBusinessesRegistry)} صنف
+          </div>
+          <div className="text-[11px] text-slate-500">
+            تایید شده: {fa(metrics.coveragePercent)}٪ · {fa(logs.length)} گزارش پردازش
+          </div>
           <div className="mt-1 h-1.5 w-full bg-slate-100 rounded-full overflow-hidden">
-            <div className="h-full bg-emerald-600" style={{ width: `${coveragePercent}%` }} />
+            <div className="h-full bg-emerald-600 transition-all duration-700" style={{ width: `${metrics.coveragePercent}%` }} />
+          </div>
+        </button>
+      </div>
+
+      {/* Live Services Database Breakdown & Bandar Abbas / Bandar Lengeh Sync */}
+      <div className="bg-white border border-slate-200 rounded-3xl p-6 shadow-xs space-y-5">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 pb-4">
+          <div>
+            <div className="inline-flex items-center gap-1.5 text-xs font-bold text-teal-800 bg-teal-50 border border-teal-200 px-3 py-1 rounded-lg mb-1.5">
+              <Database className="w-3.5 h-3.5" />
+              خلاصه زنده خدمات و پایگاه داده استان هرمزگان
+            </div>
+            <h2 className="text-base sm:text-lg font-bold text-slate-900">
+              آمار تفکیکی شهرستان بندرعباس و همگام‌سازی بندر لنگه
+            </h2>
+            <p className="text-xs text-slate-500 mt-0.5">
+              برگرفته از جداول SQLite{metrics.postgresConnected ? ' و PostgreSQL' : ''}{lastCheckedLabel ? ` · آخرین به‌روزرسانی: ${lastCheckedLabel}` : ''}
+            </p>
+          </div>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => void refresh()}
+              disabled={loading}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-slate-100 hover:bg-slate-200 disabled:opacity-60 text-slate-800 text-xs font-bold rounded-xl transition cursor-pointer"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
+              به‌روزرسانی آمار
+            </button>
+            <button
+              type="button"
+              onClick={() => onNavigateTab('database')}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-teal-700 hover:bg-teal-800 text-white text-xs font-bold rounded-xl transition cursor-pointer"
+            >
+              مدیریت پایگاه داده
+            </button>
           </div>
         </div>
 
-        <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-xs space-y-2">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-slate-500">دوربین‌های نظارتی و ترافیک</span>
-            <Video className="w-4 h-4 text-sky-600" />
-          </div>
-          <div className="text-2xl font-bold font-mono text-sky-700">۵۶ فعال</div>
-          <div className="text-[11px] text-slate-500">ثبت ۴۸ نقطه حادثه‌خیز جاده‌ای</div>
+        {/* Bandar Abbas Directory Category Tiles */}
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
+          {serviceCategories.map((item, idx) => {
+            const Icon = item.icon;
+            return (
+              <button
+                key={item.label}
+                type="button"
+                onClick={() => onNavigateTab(item.tab)}
+                className={`hdp-card-lift hdp-card-reveal hdp-delay-${(idx % 6) + 1} group flex items-center justify-between gap-2 p-3.5 rounded-2xl border border-slate-200 bg-slate-50/70 hover:bg-white hover:border-teal-400 cursor-pointer text-right`}
+              >
+                <span className="hdp-sheen-layer" aria-hidden="true" />
+                <div className="min-w-0">
+                  <div className="text-[11px] text-slate-600 font-medium truncate">{item.label}</div>
+                  <div className="text-lg font-extrabold font-mono text-slate-900 mt-0.5">{fa(item.count)}</div>
+                </div>
+                <div className={`hdp-icon-nudge w-9 h-9 rounded-xl border flex items-center justify-center shrink-0 ${item.tone}`}>
+                  <Icon className="w-4 h-4" />
+                </div>
+              </button>
+            );
+          })}
         </div>
 
-        <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-xs space-y-2">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-slate-500">موجودیت‌های گراف دانش</span>
-            <Network className="w-4 h-4 text-indigo-600" />
-          </div>
-          <div className="text-2xl font-bold font-mono text-indigo-700">۱,۴۸۰ گره</div>
-          <div className="text-[11px] text-slate-500">۳,۲۱۰ یال ارتباطی معتبر</div>
+        {/* Bandar Abbas vs Bandar Lengeh Traffic Layers & Cloud Stats */}
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 pt-1">
+          <button
+            type="button"
+            onClick={() => onNavigateTab('roads')}
+            className="hdp-card-lift hdp-card-reveal hdp-delay-1 group relative overflow-hidden text-right rounded-2xl border border-teal-200 bg-teal-50/40 hover:bg-teal-50 hover:border-teal-300 p-4 cursor-pointer space-y-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-500"
+          >
+            <span className="hdp-sheen-layer" aria-hidden="true" />
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-extrabold text-teal-900">لایه ترافیکی بندرعباس</span>
+              <span className="text-[11px] font-mono font-bold text-teal-700">{fa(metrics.bandarAbbasTraffic.totalLengthKm)} کم</span>
+            </div>
+            <div className="grid grid-cols-3 gap-2 text-center pt-1">
+              <div className="bg-white rounded-xl py-2 border border-teal-100">
+                <div className="text-sm font-bold font-mono text-slate-900">{fa(metrics.bandarAbbasTraffic.corridorCount)}</div>
+                <div className="text-[10px] text-slate-500">محور</div>
+              </div>
+              <div className="bg-white rounded-xl py-2 border border-teal-100">
+                <div className="text-sm font-bold font-mono text-slate-900">{fa(metrics.bandarAbbasTraffic.cameraCount)}</div>
+                <div className="text-[10px] text-slate-500">دوربین</div>
+              </div>
+              <div className="bg-white rounded-xl py-2 border border-teal-100">
+                <div className="text-sm font-bold font-mono text-slate-900">{fa(metrics.bandarAbbasTraffic.articleCount)}</div>
+                <div className="text-[10px] text-slate-500">بند مصوبه</div>
+              </div>
+            </div>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => onNavigateTab('roads')}
+            className="hdp-card-lift hdp-card-reveal hdp-delay-2 group relative overflow-hidden text-right rounded-2xl border border-sky-200 bg-sky-50/40 hover:bg-sky-50 hover:border-sky-300 p-4 cursor-pointer space-y-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-500"
+          >
+            <span className="hdp-sheen-layer" aria-hidden="true" />
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-extrabold text-sky-900">لایه ترافیکی بندر لنگه</span>
+              <span className="text-[11px] font-mono font-bold text-sky-700">{fa(metrics.bandarLengehTraffic.totalLengthKm)} کم</span>
+            </div>
+            <div className="grid grid-cols-3 gap-2 text-center pt-1">
+              <div className="bg-white rounded-xl py-2 border border-sky-100">
+                <div className="text-sm font-bold font-mono text-slate-900">{fa(metrics.bandarLengehTraffic.corridorCount)}</div>
+                <div className="text-[10px] text-slate-500">محور</div>
+              </div>
+              <div className="bg-white rounded-xl py-2 border border-sky-100">
+                <div className="text-sm font-bold font-mono text-slate-900">{fa(metrics.bandarLengehTraffic.cameraCount)}</div>
+                <div className="text-[10px] text-slate-500">دوربین</div>
+              </div>
+              <div className="bg-white rounded-xl py-2 border border-sky-100">
+                <div className="text-sm font-bold font-mono text-slate-900">{fa(metrics.bandarLengehTraffic.articleCount)}</div>
+                <div className="text-[10px] text-slate-500">بند مصوبه</div>
+              </div>
+            </div>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => onNavigateTab('database')}
+            className="hdp-card-lift hdp-card-reveal hdp-delay-3 group relative overflow-hidden text-right rounded-2xl border border-slate-200 bg-slate-50 hover:bg-slate-100/80 hover:border-indigo-300 p-4 cursor-pointer space-y-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+          >
+            <span className="hdp-sheen-layer" aria-hidden="true" />
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-extrabold text-slate-900 flex items-center gap-1.5">
+                <Cloud className="hdp-icon-nudge w-3.5 h-3.5 text-indigo-600" />
+                گزارش‌های عمومی و فضای ابری
+              </span>
+              <span className="text-[10px] font-mono text-slate-500">
+                {metrics.postgresConnected ? 'PG فعال' : 'SQLite'}
+              </span>
+            </div>
+            <div className="grid grid-cols-3 gap-2 text-center pt-1">
+              <div className="bg-white rounded-xl py-2 border border-slate-200">
+                <div className="text-sm font-bold font-mono text-slate-900">
+                  {metrics.firestoreTrafficReports !== null ? fa(metrics.firestoreTrafficReports) : '—'}
+                </div>
+                <div className="text-[10px] text-slate-500">گزارش جاده</div>
+              </div>
+              <div className="bg-white rounded-xl py-2 border border-slate-200">
+                <div className="text-sm font-bold font-mono text-slate-900">
+                  {metrics.firestoreVoiceReports !== null ? fa(metrics.firestoreVoiceReports) : '—'}
+                </div>
+                <div className="text-[10px] text-slate-500">گزارش صوتی</div>
+              </div>
+              <div className="bg-white rounded-xl py-2 border border-slate-200">
+                <div className="text-sm font-bold font-mono text-slate-900">
+                  {metrics.postgresRows !== null ? fa(metrics.postgresRows) : fa(metrics.totalGeoRecords)}
+                </div>
+                <div className="text-[10px] text-slate-500">
+                  {metrics.postgresRows !== null ? 'رکورد PG' : 'مکان نقشه'}
+                </div>
+              </div>
+            </div>
+          </button>
         </div>
       </div>
 
+      {/* Interactive Home Tourism Guide Panel with Local Bandari Dialect Audio */}
+      <HomeTourismGuidePanel onOpenTourism={() => onNavigateTab('tourism')} />
+
       {/* Real Province-Wide Routing Expansion Widget */}
-      <div className="bg-gradient-to-l from-slate-900 via-teal-950 to-slate-900 border border-slate-800 rounded-3xl p-6 text-white space-y-4 shadow-xl">
+      <div className="hdp-card-reveal hdp-delay-4 bg-gradient-to-l from-slate-900 via-teal-950 to-slate-900 border border-slate-800 rounded-3xl p-6 text-white space-y-4 shadow-xl">
         <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 pb-4 border-b border-slate-800">
           <div>
             <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-teal-500/20 text-teal-300 border border-teal-500/30 mb-1">
@@ -160,35 +465,39 @@ export function DashboardView({ records, logs, onNavigateTab }: DashboardViewPro
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
           <div
             onClick={() => onNavigateTab('driving')}
-            className="bg-white/5 hover:bg-white/10 border border-white/10 rounded-2xl p-4 transition cursor-pointer space-y-1"
+            className="hdp-card-lift bg-white/5 hover:bg-white/10 border border-white/10 hover:border-amber-400/50 rounded-2xl p-4 cursor-pointer space-y-1"
           >
+            <span className="hdp-sheen-layer" aria-hidden="true" />
             <div className="text-xs text-amber-300 font-bold">محور بندرعباس - میناب</div>
             <div className="text-[11px] text-slate-300">طول مسیر: ۱۱۰ کیلومتر · ترافیک روان</div>
-            <div className="text-[10px] text-teal-400 font-mono">⏱️ ۱ ساعت و ۱۵ دقیقه</div>
+            <div className="text-[10px] text-teal-400 font-mono">۱ ساعت و ۱۵ دقیقه</div>
           </div>
           <div
             onClick={() => onNavigateTab('driving')}
-            className="bg-white/5 hover:bg-white/10 border border-white/10 rounded-2xl p-4 transition cursor-pointer space-y-1"
+            className="hdp-card-lift bg-white/5 hover:bg-white/10 border border-white/10 hover:border-cyan-400/50 rounded-2xl p-4 cursor-pointer space-y-1"
           >
+            <span className="hdp-sheen-layer" aria-hidden="true" />
             <div className="text-xs text-cyan-300 font-bold">مسیر قشم و پل هوایی</div>
             <div className="text-[11px] text-slate-300">اسکله لافت به پهل · شناور لندینگ‌کرافت</div>
-            <div className="text-[10px] text-teal-400 font-mono">⏱️ ۴۵ دقیقه دریایی</div>
+            <div className="text-[10px] text-teal-400 font-mono">۴۵ دقیقه دریایی</div>
           </div>
           <div
             onClick={() => onNavigateTab('driving')}
-            className="bg-white/5 hover:bg-white/10 border border-white/10 rounded-2xl p-4 transition cursor-pointer space-y-1"
+            className="hdp-card-lift bg-white/5 hover:bg-white/10 border border-white/10 hover:border-emerald-400/50 rounded-2xl p-4 cursor-pointer space-y-1"
           >
+            <span className="hdp-sheen-layer" aria-hidden="true" />
             <div className="text-xs text-emerald-300 font-bold">محور بندرلنگه - پارسیان</div>
             <div className="text-[11px] text-slate-300">ساحل غربی هرمزگان · دوربین‌های نظارتی</div>
-            <div className="text-[10px] text-teal-400 font-mono">⏱️ ۲ ساعت و ۳۰ دقیقه</div>
+            <div className="text-[10px] text-teal-400 font-mono">۲ ساعت و ۳۰ دقیقه</div>
           </div>
           <div
             onClick={() => onNavigateTab('driving')}
-            className="bg-white/5 hover:bg-white/10 border border-white/10 rounded-2xl p-4 transition cursor-pointer space-y-1"
+            className="hdp-card-lift bg-white/5 hover:bg-white/10 border border-white/10 hover:border-purple-400/50 rounded-2xl p-4 cursor-pointer space-y-1"
           >
+            <span className="hdp-sheen-layer" aria-hidden="true" />
             <div className="text-xs text-purple-300 font-bold">محور حاجی‌آباد - شمال</div>
             <div className="text-[11px] text-slate-300">دروازه ورودی استان · کوهستانی</div>
-            <div className="text-[10px] text-teal-400 font-mono">⏱️ ۱ ساعت و ۵۰ دقیقه</div>
+            <div className="text-[10px] text-teal-400 font-mono">۱ ساعت و ۵۰ دقیقه</div>
           </div>
         </div>
       </div>
@@ -199,9 +508,10 @@ export function DashboardView({ records, logs, onNavigateTab }: DashboardViewPro
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
           <div
             onClick={() => onNavigateTab('driving')}
-            className="bg-white border border-slate-200 rounded-2xl p-5 hover:border-teal-600 hover:shadow-md transition-all cursor-pointer space-y-3"
+            className="hdp-card-lift hdp-card-reveal hdp-delay-1 group bg-white border border-slate-200 rounded-2xl p-5 hover:border-teal-600 cursor-pointer space-y-3"
           >
-            <div className="w-10 h-10 rounded-xl bg-teal-50 text-teal-700 flex items-center justify-center">
+            <span className="hdp-sheen-layer" aria-hidden="true" />
+            <div className="hdp-icon-nudge w-10 h-10 rounded-xl bg-teal-50 text-teal-700 flex items-center justify-center">
               <Navigation className="w-5 h-5" />
             </div>
             <h3 className="text-sm font-bold text-slate-900">دستیار راننده و ناوبری بومی</h3>
@@ -212,9 +522,10 @@ export function DashboardView({ records, logs, onNavigateTab }: DashboardViewPro
 
           <div
             onClick={() => onNavigateTab('traffic')}
-            className="bg-white border border-slate-200 rounded-2xl p-5 hover:border-sky-600 hover:shadow-md transition-all cursor-pointer space-y-3"
+            className="hdp-card-lift hdp-card-reveal hdp-delay-2 group bg-white border border-slate-200 rounded-2xl p-5 hover:border-sky-600 cursor-pointer space-y-3"
           >
-            <div className="w-10 h-10 rounded-xl bg-sky-50 text-sky-700 flex items-center justify-center">
+            <span className="hdp-sheen-layer" aria-hidden="true" />
+            <div className="hdp-icon-nudge w-10 h-10 rounded-xl bg-sky-50 text-sky-700 flex items-center justify-center">
               <ShieldAlert className="w-5 h-5" />
             </div>
             <h3 className="text-sm font-bold text-slate-900">ترافیک شهری و ضریب ریسک جاده‌ای</h3>
@@ -225,9 +536,10 @@ export function DashboardView({ records, logs, onNavigateTab }: DashboardViewPro
 
           <div
             onClick={() => onNavigateTab('graph')}
-            className="bg-white border border-slate-200 rounded-2xl p-5 hover:border-indigo-600 hover:shadow-md transition-all cursor-pointer space-y-3"
+            className="hdp-card-lift hdp-card-reveal hdp-delay-3 group bg-white border border-slate-200 rounded-2xl p-5 hover:border-indigo-600 cursor-pointer space-y-3"
           >
-            <div className="w-10 h-10 rounded-xl bg-indigo-50 text-indigo-700 flex items-center justify-center">
+            <span className="hdp-sheen-layer" aria-hidden="true" />
+            <div className="hdp-icon-nudge w-10 h-10 rounded-xl bg-indigo-50 text-indigo-700 flex items-center justify-center">
               <Network className="w-5 h-5" />
             </div>
             <h3 className="text-sm font-bold text-slate-900">گراف دانش و سلسله‌مراتب معنایی</h3>
@@ -238,9 +550,10 @@ export function DashboardView({ records, logs, onNavigateTab }: DashboardViewPro
 
           <div
             onClick={() => onNavigateTab('culture')}
-            className="bg-white border border-slate-200 rounded-2xl p-5 hover:border-amber-600 hover:shadow-md transition-all cursor-pointer space-y-3"
+            className="hdp-card-lift hdp-card-reveal hdp-delay-4 group bg-white border border-slate-200 rounded-2xl p-5 hover:border-amber-600 cursor-pointer space-y-3"
           >
-            <div className="w-10 h-10 rounded-xl bg-amber-50 text-amber-700 flex items-center justify-center">
+            <span className="hdp-sheen-layer" aria-hidden="true" />
+            <div className="hdp-icon-nudge w-10 h-10 rounded-xl bg-amber-50 text-amber-700 flex items-center justify-center">
               <BookOpen className="w-5 h-5" />
             </div>
             <h3 className="text-sm font-bold text-slate-900">فرهنگ، تاریخ و واژه‌نامه بندری</h3>
@@ -251,9 +564,10 @@ export function DashboardView({ records, logs, onNavigateTab }: DashboardViewPro
 
           <div
             onClick={() => onNavigateTab('pipeline')}
-            className="bg-white border border-slate-200 rounded-2xl p-5 hover:border-purple-600 hover:shadow-md transition-all cursor-pointer space-y-3"
+            className="hdp-card-lift hdp-card-reveal hdp-delay-5 group bg-white border border-slate-200 rounded-2xl p-5 hover:border-purple-600 cursor-pointer space-y-3"
           >
-            <div className="w-10 h-10 rounded-xl bg-purple-50 text-purple-700 flex items-center justify-center">
+            <span className="hdp-sheen-layer" aria-hidden="true" />
+            <div className="hdp-icon-nudge w-10 h-10 rounded-xl bg-purple-50 text-purple-700 flex items-center justify-center">
               <Cpu className="w-5 h-5" />
             </div>
             <h3 className="text-sm font-bold text-slate-900">موتور جمع‌آوری خودکار داده</h3>
@@ -264,9 +578,10 @@ export function DashboardView({ records, logs, onNavigateTab }: DashboardViewPro
 
           <div
             onClick={() => onNavigateTab('database')}
-            className="bg-white border border-slate-200 rounded-2xl p-5 hover:border-teal-600 hover:shadow-md transition-all cursor-pointer space-y-3"
+            className="hdp-card-lift hdp-card-reveal hdp-delay-6 group bg-white border border-slate-200 rounded-2xl p-5 hover:border-teal-600 cursor-pointer space-y-3"
           >
-            <div className="w-10 h-10 rounded-xl bg-teal-50 text-teal-700 flex items-center justify-center">
+            <span className="hdp-sheen-layer" aria-hidden="true" />
+            <div className="hdp-icon-nudge w-10 h-10 rounded-xl bg-teal-50 text-teal-700 flex items-center justify-center">
               <Database className="w-5 h-5" />
             </div>
             <h3 className="text-sm font-bold text-slate-900">وضعیت پایگاه داده و جداول اصلی</h3>

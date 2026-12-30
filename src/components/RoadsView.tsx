@@ -31,31 +31,58 @@ const PROVINCIAL_BASELINE: RoadRow[] = [
 ];
 
 export function RoadsView() {
-  const [lengehRoads, setLengehRoads] = useState<RoadRow[]>([]);
+  const [sqliteRoads, setSqliteRoads] = useState<RoadRow[]>([]);
   const [loading, setLoading] = useState(true);
+  const [mapCity, setMapCity] = useState<'bandar-abbas' | 'bandar-lengeh'>('bandar-abbas');
 
   useEffect(() => {
     let active = true;
     const load = async () => {
       try {
-        const res = await fetch('/api/traffic/bandar-lengeh');
-        if (!res.ok) return;
-        const json = (await res.json()) as { corridors?: BandarLengehCorridor[] };
-        if (!active || !Array.isArray(json.corridors)) return;
-        setLengehRoads(
-          json.corridors.map((c) => ({
-            id: c.code,
-            name: c.nameFa,
-            city: 'بندر لنگه',
-            type: c.zoneLabelFa,
-            lanes: c.lanes,
-            oneWay: c.oneWay,
-            speedLimit: c.speedLimitKmh,
-            lengthKm: c.lengthKm,
-            heavyAllowed: c.heavyVehicleAllowed,
-            source: 'sqlite',
-          }))
-        );
+        const [lengehRes, abbasRes] = await Promise.all([
+          fetch('/api/traffic/bandar-lengeh'),
+          fetch('/api/traffic/bandar-abbas'),
+        ]);
+        const next: RoadRow[] = [];
+        if (abbasRes.ok) {
+          const json = (await abbasRes.json()) as { corridors?: BandarLengehCorridor[] };
+          if (Array.isArray(json.corridors)) {
+            next.push(
+              ...json.corridors.map((c) => ({
+                id: c.code,
+                name: c.nameFa,
+                city: 'بندرعباس',
+                type: c.zoneLabelFa,
+                lanes: c.lanes,
+                oneWay: c.oneWay,
+                speedLimit: c.speedLimitKmh,
+                lengthKm: c.lengthKm,
+                heavyAllowed: c.heavyVehicleAllowed,
+                source: 'sqlite' as const,
+              }))
+            );
+          }
+        }
+        if (lengehRes.ok) {
+          const json = (await lengehRes.json()) as { corridors?: BandarLengehCorridor[] };
+          if (Array.isArray(json.corridors)) {
+            next.push(
+              ...json.corridors.map((c) => ({
+                id: c.code,
+                name: c.nameFa,
+                city: 'بندر لنگه',
+                type: c.zoneLabelFa,
+                lanes: c.lanes,
+                oneWay: c.oneWay,
+                speedLimit: c.speedLimitKmh,
+                lengthKm: c.lengthKm,
+                heavyAllowed: c.heavyVehicleAllowed,
+                source: 'sqlite' as const,
+              }))
+            );
+          }
+        }
+        if (active) setSqliteRoads(next);
       } catch {
         // Keep baseline provincial corridors visible
       } finally {
@@ -68,7 +95,7 @@ export function RoadsView() {
     };
   }, []);
 
-  const allRoads = [...lengehRoads, ...PROVINCIAL_BASELINE];
+  const allRoads = [...sqliteRoads, ...PROVINCIAL_BASELINE];
 
   return (
     <div className="space-y-6" dir="rtl">
@@ -95,9 +122,9 @@ export function RoadsView() {
       {/* Roads Table */}
       <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden shadow-xs">
         <div className="px-5 py-4 border-b border-slate-200 font-bold text-xs text-slate-900 flex items-center justify-between">
-          <span>مجموعه معابر و شریان‌های اصلی (هماهنگ با SQLite بندرلنگه)</span>
+          <span>مجموعه معابر و شریان‌های اصلی (هماهنگ با SQLite بندرعباس و بندرلنگه)</span>
           <span className="text-xs font-semibold text-indigo-700 tabular-nums">
-            {lengehRoads.length.toLocaleString('fa-IR')} محور از SQLite
+            {sqliteRoads.length.toLocaleString('fa-IR')} محور از SQLite
           </span>
         </div>
         <div className="overflow-x-auto">
@@ -164,8 +191,34 @@ export function RoadsView() {
       {/* Electronic Road Tolls & Tariff Module */}
       <RoadTollsPanel />
 
-      {/* Compact Bandar Lengeh Map Layer */}
-      <BandarLengehTrafficPanel compact />
+      {/* Compact Bandar Abbas / Bandar Lengeh Map Layer */}
+      <div className="space-y-3">
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setMapCity('bandar-abbas')}
+            className={`px-3.5 py-2 rounded-xl text-xs font-bold transition cursor-pointer ${
+              mapCity === 'bandar-abbas'
+                ? 'bg-teal-700 text-white shadow-xs'
+                : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-50'
+            }`}
+          >
+            لایه ترافیکی شهرستان بندرعباس
+          </button>
+          <button
+            type="button"
+            onClick={() => setMapCity('bandar-lengeh')}
+            className={`px-3.5 py-2 rounded-xl text-xs font-bold transition cursor-pointer ${
+              mapCity === 'bandar-lengeh'
+                ? 'bg-teal-700 text-white shadow-xs'
+                : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-50'
+            }`}
+          >
+            لایه ترافیکی شهرستان بندرلنگه
+          </button>
+        </div>
+        <BandarLengehTrafficPanel compact city={mapCity} />
+      </div>
     </div>
   );
 }

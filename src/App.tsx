@@ -17,6 +17,11 @@ import { PopupModalManager } from './components/PopupModalManager.tsx';
 import { FloatingVoiceRecorder } from './components/FloatingVoiceRecorder.tsx';
 import { GlobalSearchModal } from './components/GlobalSearchModal.tsx';
 import { subscribeActiveVoiceReports } from './lib/voiceReports.ts';
+import {
+  initGoogleWebTools,
+  trackAnalyticsEvent,
+  trackAnalyticsPageView,
+} from './utils/googleAnalytics.ts';
 import type { BusinessMapFocus, GlobalSearchItem, GpsTarget } from './utils/globalSearch.ts';
 import type { StatusFilter, TableFilter } from './components/PoiTable.tsx';
 
@@ -205,7 +210,16 @@ export default function App() {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, []);
 
+  useEffect(() => {
+    initGoogleWebTools();
+  }, []);
+
+  useEffect(() => {
+    trackAnalyticsPageView(activeTab);
+  }, [activeTab]);
+
   const handleNavigateGps = useCallback((target: Omit<GpsTarget, 'nonce'>) => {
+    trackAnalyticsEvent('start_gps_route', { destination: target.label, city: target.city });
     setPendingGpsTarget({ ...target, nonce: Date.now() });
     setActiveTab('gps-route');
   }, []);

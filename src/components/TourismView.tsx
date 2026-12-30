@@ -421,15 +421,28 @@ export function TourismView({ onOpenBusinessMap, onNavigateGps }: TourismViewPro
           </button>
         </div>
 
-        <div className="hidden items-center gap-2 text-[11px] font-semibold text-slate-500 lg:flex">
-          <span className="inline-flex items-center gap-1 rounded-full bg-indigo-50 px-2.5 py-1 text-indigo-800">
-            <Headphones className="h-3 w-3" />
-            ۵ زبان زنده
-          </span>
-          <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-1 text-emerald-800">
-            <Compass className="h-3 w-3" />
-            ۶ صحنه ۳۶۰°
-          </span>
+        <div className="hidden items-center gap-3 text-[11px] font-semibold text-slate-500 lg:flex">
+          <button
+            type="button"
+            onClick={() => {
+              setGuideLanguage('bnd');
+              setExperienceTab('tour360');
+              setNarrationRequest({
+                id: Date.now(),
+                title: activeScene.title.bnd,
+                text: activeScene.narration.bnd,
+                autoPlay: true,
+              });
+            }}
+            className="hdp-card-lift inline-flex items-center gap-1.5 rounded-xl border border-amber-300 bg-amber-50 px-3 py-1.5 text-[11px] font-bold text-amber-900 hover:bg-amber-100 cursor-pointer"
+          >
+            <Headphones className="hdp-icon-nudge h-3.5 w-3.5 text-amber-700" />
+            شنیدن با گویش بندری
+          </button>
+          <span className="text-slate-400" aria-hidden="true">|</span>
+          <span>۶ زبان و گویش بندری</span>
+          <span className="text-slate-300" aria-hidden="true">·</span>
+          <span>۶ صحنه ۳۶۰°</span>
         </div>
       </nav>
 
@@ -470,12 +483,13 @@ export function TourismView({ onOpenBusinessMap, onNavigateGps }: TourismViewPro
             onNarrateAttraction={handleNarrateAttraction}
           />
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {galleryAttractions.map((item) => {
+            {galleryAttractions.map((item, idx) => {
               const has360 = panoramaAttractionIds.has(item.id);
+              const delayClass = `hdp-delay-${(idx % 6) + 1}`;
               return (
                 <div
                   key={item.id}
-                  className="group relative overflow-hidden rounded-2xl border border-slate-200 bg-slate-950 shadow-xs"
+                  className={`hdp-card-lift hdp-card-reveal ${delayClass} group relative overflow-hidden rounded-2xl border border-slate-200 bg-slate-950 shadow-xs`}
                 >
                   <div className="relative aspect-[16/10] w-full overflow-hidden">
                     <img
@@ -919,12 +933,13 @@ export function TourismView({ onOpenBusinessMap, onNavigateGps }: TourismViewPro
         </div>
       ) : (
         <div className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3">
-          {filteredAttractions.map((item) => {
+          {filteredAttractions.map((item, idx) => {
             const categoryMeta = TOURISM_CATEGORY_META[item.category];
+            const delayClass = `hdp-delay-${(idx % 6) + 1}`;
             return (
               <article
                 key={item.id}
-                className="group flex flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs transition duration-300 hover:-translate-y-0.5 hover:border-emerald-300 hover:shadow-md"
+                className={`hdp-card-lift hdp-card-reveal ${delayClass} group flex flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs hover:border-emerald-300`}
               >
                 {/* Media Frame with Optional Ken Burns GIF-like Motion Loop */}
                 <button

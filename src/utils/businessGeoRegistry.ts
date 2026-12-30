@@ -4,10 +4,14 @@
  */
 
 import { HORMOZGAN_STAYS_CATALOG } from '../data/hormozganWestAndStays.ts';
+import { BANDAR_ABBAS_DIRECTORY_ENTRIES } from '../data/bandarAbbasDirectory.ts';
 
 export type BusinessCategory =
   | 'hotel'
   | 'ecolodge'
+  | 'hospital'
+  | 'doctor'
+  | 'pharmacy'
   | 'restaurant'
   | 'cafe'
   | 'market'
@@ -37,6 +41,9 @@ export const BUSINESS_CATEGORY_META: Record<
 > = {
   hotel: { labelFa: 'هتل و اقامتگاه', colorHex: '#0284c7', badgeClass: 'bg-sky-50 text-sky-800 border-sky-200' },
   ecolodge: { labelFa: 'بوم‌گردی سنتی', colorHex: '#059669', badgeClass: 'bg-emerald-50 text-emerald-800 border-emerald-200' },
+  hospital: { labelFa: 'بیمارستان و درمانگاه', colorHex: '#e11d48', badgeClass: 'bg-rose-50 text-rose-800 border-rose-200' },
+  doctor: { labelFa: 'پزشکان و مراکز تخصصی', colorHex: '#4338ca', badgeClass: 'bg-indigo-50 text-indigo-800 border-indigo-200' },
+  pharmacy: { labelFa: 'داروخانه و دندانپزشکی', colorHex: '#059669', badgeClass: 'bg-emerald-50 text-emerald-800 border-emerald-200' },
   restaurant: { labelFa: 'رستوران و غذاخوری', colorHex: '#ea580c', badgeClass: 'bg-orange-50 text-orange-800 border-orange-200' },
   cafe: { labelFa: 'کافه و کافی‌شاپ', colorHex: '#b45309', badgeClass: 'bg-amber-50 text-amber-800 border-amber-200' },
   market: { labelFa: 'بازار، طلا و صنایع دستی', colorHex: '#ca8a04', badgeClass: 'bg-yellow-50 text-yellow-900 border-yellow-200' },
@@ -45,6 +52,36 @@ export const BUSINESS_CATEGORY_META: Record<
   auto: { labelFa: 'خدمات خودرو و امداد', colorHex: '#4f46e5', badgeClass: 'bg-indigo-50 text-indigo-800 border-indigo-200' },
   service: { labelFa: 'اصناف و خدمات دیگر', colorHex: '#7c3aed', badgeClass: 'bg-violet-50 text-violet-800 border-violet-200' },
 };
+
+function mapBandarAbbasCategory(cat: string): BusinessCategory {
+  if (cat === 'hospital' || cat === 'clinic') return 'hospital';
+  if (cat === 'doctor' || cat === 'medical_building') return 'doctor';
+  if (cat === 'pharmacy' || cat === 'dental') return 'pharmacy';
+  if (cat === 'store' || cat === 'bazaar') return 'market';
+  if (cat === 'restaurant') return 'restaurant';
+  if (cat === 'hotel') return 'hotel';
+  return 'service';
+}
+
+const BANDAR_ABBAS_MAPPED_BUSINESSES: RegisteredBusiness[] = BANDAR_ABBAS_DIRECTORY_ENTRIES.filter(
+  (entry) => entry.category !== 'hotel'
+).map((entry) => {
+  const mappedCategory = mapBandarAbbasCategory(entry.category);
+  return {
+    id: entry.id,
+    name: entry.nameFa,
+    category: mappedCategory,
+    categoryLabelFa: entry.categoryLabelFa,
+    city: entry.city,
+    description: `${entry.specialtyFa} — ${entry.descriptionFa}`,
+    address: entry.addressFa,
+    phone: entry.phone || undefined,
+    lat: entry.lat,
+    lon: entry.lon,
+    amenities: entry.amenitiesFa,
+    source: 'verified' as const,
+  };
+});
 
 export const BASE_HORMOZGAN_BUSINESSES: RegisteredBusiness[] = [
   ...HORMOZGAN_STAYS_CATALOG.map((stay) => ({
@@ -60,6 +97,7 @@ export const BASE_HORMOZGAN_BUSINESSES: RegisteredBusiness[] = [
     amenities: stay.amenitiesFa,
     source: 'verified' as const,
   })),
+  ...BANDAR_ABBAS_MAPPED_BUSINESSES,
   {
     id: 'biz-bnd-shabhaye-bandar',
     name: 'رستوران سنتی شب‌های بندر',

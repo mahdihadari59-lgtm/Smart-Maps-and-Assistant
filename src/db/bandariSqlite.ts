@@ -24,6 +24,17 @@ import {
   type LengehCongestionLevel,
   type LengehZoneType,
 } from '../data/bandarLengehTrafficPlan.ts';
+import {
+  BANDAR_ABBAS_CAMERAS,
+  BANDAR_ABBAS_CENTER,
+  BANDAR_ABBAS_CORRIDORS,
+  BANDAR_ABBAS_TRAFFIC_BILL,
+} from '../data/bandarAbbasTrafficPlan.ts';
+import {
+  BANDAR_ABBAS_DIRECTORY_ENTRIES,
+  type BandarAbbasDirectoryCategory,
+  type BandarAbbasDirectoryEntry,
+} from '../data/bandarAbbasDirectory.ts';
 
 const DB_FILE_RELATIVE = 'local_knowledge/hormozgan_offline_rag.db';
 const DB_FILE_PATH = path.resolve(process.cwd(), DB_FILE_RELATIVE);
@@ -642,6 +653,51 @@ function initBandariSchemaAndSeed(db: DatabaseSync): void {
       updated_at NUM NOT NULL
     );
 
+    CREATE TABLE IF NOT EXISTS bandar_abbas_traffic_bill (
+      id TEXT PRIMARY KEY,
+      article_number INT NOT NULL,
+      title_fa TEXT NOT NULL,
+      category_fa TEXT NOT NULL,
+      summary_fa TEXT NOT NULL,
+      enforcement_hours_fa TEXT NOT NULL,
+      scope_fa TEXT NOT NULL,
+      priority TEXT NOT NULL,
+      status TEXT NOT NULL,
+      updated_at NUM NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS bandar_abbas_cameras (
+      id TEXT PRIMARY KEY,
+      name_fa TEXT NOT NULL,
+      lat REAL NOT NULL,
+      lon REAL NOT NULL,
+      camera_type_fa TEXT NOT NULL,
+      speed_limit_kmh INT NOT NULL,
+      status TEXT NOT NULL,
+      axis_code TEXT NOT NULL,
+      updated_at NUM NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS bandar_abbas_directory (
+      id TEXT PRIMARY KEY,
+      name_fa TEXT NOT NULL,
+      category TEXT NOT NULL,
+      category_label_fa TEXT NOT NULL,
+      specialty_fa TEXT NOT NULL,
+      district_fa TEXT NOT NULL,
+      address_fa TEXT NOT NULL,
+      phone TEXT NOT NULL,
+      hours_fa TEXT NOT NULL,
+      scale_fa TEXT NOT NULL,
+      amenities_json TEXT NOT NULL,
+      description_fa TEXT NOT NULL,
+      lat REAL NOT NULL,
+      lon REAL NOT NULL,
+      city TEXT NOT NULL,
+      verified INT NOT NULL,
+      updated_at NUM NOT NULL
+    );
+
     CREATE TABLE IF NOT EXISTS db_maintenance_meta (
       key TEXT PRIMARY KEY,
       value TEXT NOT NULL,
@@ -657,14 +713,22 @@ function initBandariSchemaAndSeed(db: DatabaseSync): void {
     CREATE INDEX IF NOT EXISTS idx_corridors_zone ON traffic_corridors_master (zone_type);
     CREATE INDEX IF NOT EXISTS idx_bl_bill_article ON bandar_lengeh_traffic_bill (article_number);
     CREATE INDEX IF NOT EXISTS idx_bl_cams_axis ON bandar_lengeh_cameras (axis_code);
+    CREATE INDEX IF NOT EXISTS idx_ba_bill_article ON bandar_abbas_traffic_bill (article_number);
+    CREATE INDEX IF NOT EXISTS idx_ba_cams_axis ON bandar_abbas_cameras (axis_code);
+    CREATE INDEX IF NOT EXISTS idx_ba_dir_category ON bandar_abbas_directory (category);
+    CREATE INDEX IF NOT EXISTS idx_ba_dir_specialty ON bandar_abbas_directory (specialty_fa);
+    CREATE INDEX IF NOT EXISTS idx_ba_dir_city ON bandar_abbas_directory (city);
   `);
 
   seedBandarLengehTrafficTables(db, nowTs);
+  seedBandarAbbasCountyTables(db, nowTs);
 }
 
 function seedBandarLengehTrafficTables(db: DatabaseSync, nowTs: number) {
   const corCount = (
-    db.prepare('SELECT COUNT(*) AS cnt FROM traffic_corridors_master').get() as { cnt: number }
+    db
+      .prepare('SELECT COUNT(*) AS cnt FROM traffic_corridors_master WHERE city = ?')
+      .get('بندر لنگه') as { cnt: number }
   ).cnt;
   if (corCount < BANDAR_LENGEH_CORRIDORS.length) {
     const upsertCorridor = db.prepare(`
@@ -821,6 +885,267 @@ function seedBandarLengehTrafficTables(db: DatabaseSync, nowTs: number) {
           normalizePersianText(`بندرلنگه ترافیک ${art.titleFa} ${art.scopeFa}`),
           art.summaryFa,
           normalizePersianText(`بندرلنگه لایحه ترافیک ${art.categoryFa} ${art.scopeFa} ${art.enforcementHoursFa}`)
+        );
+      }
+      db.exec('COMMIT');
+    } catch (err) {
+      db.exec('ROLLBACK');
+      throw err;
+    }
+  }
+}
+
+function seedBandarAbbasCountyTables(db: DatabaseSync, nowTs: number) {
+  const corCount = (
+    db
+      .prepare('SELECT COUNT(*) AS cnt FROM traffic_corridors_master WHERE city = ?')
+      .get('بندرعباس') as { cnt: number }
+  ).cnt;
+  if (corCount < BANDAR_ABBAS_CORRIDORS.length) {
+    const upsertCorridor = db.prepare(`
+      INSERT INTO traffic_corridors_master (
+        id, code, city, name_fa, zone_type, zone_label_fa, lanes, one_way,
+        speed_limit_kmh, length_km, peak_window_fa, heavy_vehicle_allowed,
+        congestion_level, coords_json, regulation_note_fa, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT(id) DO UPDATE SET
+        name_fa = excluded.name_fa,
+        zone_type = excluded.zone_type,
+        zone_label_fa = excluded.zone_label_fa,
+        lanes = excluded.lanes,
+        one_way = excluded.one_way,
+        speed_limit_kmh = excluded.speed_limit_kmh,
+        length_km = excluded.length_km,
+        peak_window_fa = excluded.peak_window_fa,
+        heavy_vehicle_allowed = excluded.heavy_vehicle_allowed,
+        congestion_level = excluded.congestion_level,
+        coords_json = excluded.coords_json,
+        regulation_note_fa = excluded.regulation_note_fa,
+        updated_at = excluded.updated_at
+    `);
+    db.exec('BEGIN');
+    try {
+      for (const c of BANDAR_ABBAS_CORRIDORS) {
+        upsertCorridor.run(
+          c.id,
+          c.code,
+          'بندرعباس',
+          c.nameFa,
+          c.zoneType,
+          c.zoneLabelFa,
+          c.lanes,
+          c.oneWay ? 1 : 0,
+          c.speedLimitKmh,
+          c.lengthKm,
+          c.peakWindowFa,
+          c.heavyVehicleAllowed ? 1 : 0,
+          c.congestionLevel,
+          JSON.stringify(c.coords),
+          c.regulationNoteFa,
+          nowTs
+        );
+      }
+      db.exec('COMMIT');
+    } catch (err) {
+      db.exec('ROLLBACK');
+      throw err;
+    }
+  }
+
+  const billCount = (
+    db.prepare('SELECT COUNT(*) AS cnt FROM bandar_abbas_traffic_bill').get() as { cnt: number }
+  ).cnt;
+  if (billCount < BANDAR_ABBAS_TRAFFIC_BILL.length) {
+    const upsertBill = db.prepare(`
+      INSERT INTO bandar_abbas_traffic_bill (
+        id, article_number, title_fa, category_fa, summary_fa,
+        enforcement_hours_fa, scope_fa, priority, status, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT(id) DO UPDATE SET
+        article_number = excluded.article_number,
+        title_fa = excluded.title_fa,
+        category_fa = excluded.category_fa,
+        summary_fa = excluded.summary_fa,
+        enforcement_hours_fa = excluded.enforcement_hours_fa,
+        scope_fa = excluded.scope_fa,
+        priority = excluded.priority,
+        status = excluded.status,
+        updated_at = excluded.updated_at
+    `);
+    db.exec('BEGIN');
+    try {
+      for (const art of BANDAR_ABBAS_TRAFFIC_BILL) {
+        upsertBill.run(
+          art.id,
+          art.articleNumber,
+          art.titleFa,
+          art.categoryFa,
+          art.summaryFa,
+          art.enforcementHoursFa,
+          art.scopeFa,
+          art.priority,
+          art.status,
+          nowTs
+        );
+      }
+      db.exec('COMMIT');
+    } catch (err) {
+      db.exec('ROLLBACK');
+      throw err;
+    }
+  }
+
+  const camCount = (
+    db.prepare('SELECT COUNT(*) AS cnt FROM bandar_abbas_cameras').get() as { cnt: number }
+  ).cnt;
+  if (camCount < BANDAR_ABBAS_CAMERAS.length) {
+    const upsertCam = db.prepare(`
+      INSERT INTO bandar_abbas_cameras (
+        id, name_fa, lat, lon, camera_type_fa, speed_limit_kmh, status, axis_code, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT(id) DO UPDATE SET
+        name_fa = excluded.name_fa,
+        lat = excluded.lat,
+        lon = excluded.lon,
+        camera_type_fa = excluded.camera_type_fa,
+        speed_limit_kmh = excluded.speed_limit_kmh,
+        status = excluded.status,
+        axis_code = excluded.axis_code,
+        updated_at = excluded.updated_at
+    `);
+    db.exec('BEGIN');
+    try {
+      for (const cam of BANDAR_ABBAS_CAMERAS) {
+        upsertCam.run(
+          cam.id,
+          cam.nameFa,
+          cam.lat,
+          cam.lon,
+          cam.cameraTypeFa,
+          cam.speedLimitKmh,
+          cam.status,
+          cam.axisCode,
+          nowTs
+        );
+      }
+      db.exec('COMMIT');
+    } catch (err) {
+      db.exec('ROLLBACK');
+      throw err;
+    }
+  }
+
+  const dirCount = (
+    db.prepare('SELECT COUNT(*) AS cnt FROM bandar_abbas_directory').get() as { cnt: number }
+  ).cnt;
+  if (dirCount < BANDAR_ABBAS_DIRECTORY_ENTRIES.length) {
+    const upsertDir = db.prepare(`
+      INSERT INTO bandar_abbas_directory (
+        id, name_fa, category, category_label_fa, specialty_fa, district_fa,
+        address_fa, phone, hours_fa, scale_fa, amenities_json, description_fa,
+        lat, lon, city, verified, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT(id) DO UPDATE SET
+        name_fa = excluded.name_fa,
+        category = excluded.category,
+        category_label_fa = excluded.category_label_fa,
+        specialty_fa = excluded.specialty_fa,
+        district_fa = excluded.district_fa,
+        address_fa = excluded.address_fa,
+        phone = excluded.phone,
+        hours_fa = excluded.hours_fa,
+        scale_fa = excluded.scale_fa,
+        amenities_json = excluded.amenities_json,
+        description_fa = excluded.description_fa,
+        lat = excluded.lat,
+        lon = excluded.lon,
+        city = excluded.city,
+        verified = excluded.verified,
+        updated_at = excluded.updated_at
+    `);
+    db.exec('BEGIN');
+    try {
+      for (const item of BANDAR_ABBAS_DIRECTORY_ENTRIES) {
+        upsertDir.run(
+          item.id,
+          item.nameFa,
+          item.category,
+          item.categoryLabelFa,
+          item.specialtyFa,
+          item.districtFa,
+          item.addressFa,
+          item.phone,
+          item.hoursFa,
+          item.scaleFa,
+          JSON.stringify(item.amenitiesFa),
+          item.descriptionFa,
+          item.lat,
+          item.lon,
+          item.city,
+          item.verified ? 1 : 0,
+          nowTs
+        );
+      }
+      db.exec('COMMIT');
+    } catch (err) {
+      db.exec('ROLLBACK');
+      throw err;
+    }
+  }
+
+  // Index Bandar Abbas traffic bill articles into FTS5
+  const ftsBillCnt = (
+    db.prepare("SELECT COUNT(*) AS cnt FROM bandari_rag_fts WHERE chunk_id LIKE 'ba_bill_%'").get() as {
+      cnt: number;
+    }
+  ).cnt;
+  if (ftsBillCnt < BANDAR_ABBAS_TRAFFIC_BILL.length) {
+    db.prepare("DELETE FROM bandari_rag_fts WHERE chunk_id LIKE 'ba_bill_%'").run();
+    const insertFts = db.prepare(`
+      INSERT INTO bandari_rag_fts (chunk_id, bandari_raw, bandari_normalized, persian_meaning, keywords)
+      VALUES (?, ?, ?, ?, ?)
+    `);
+    db.exec('BEGIN');
+    try {
+      for (const art of BANDAR_ABBAS_TRAFFIC_BILL) {
+        insertFts.run(
+          `ba_bill_${art.id}`,
+          `ماده ${art.articleNumber} لایحه ترافیکی بندرعباس — ${art.titleFa}`,
+          normalizePersianText(`بندرعباس ترافیک ${art.titleFa} ${art.scopeFa}`),
+          art.summaryFa,
+          normalizePersianText(`بندرعباس لایحه ترافیک ${art.categoryFa} ${art.scopeFa} ${art.enforcementHoursFa}`)
+        );
+      }
+      db.exec('COMMIT');
+    } catch (err) {
+      db.exec('ROLLBACK');
+      throw err;
+    }
+  }
+
+  // Index Bandar Abbas directory entries (hospitals, doctors, stores, businesses) into FTS5
+  const ftsDirCnt = (
+    db.prepare("SELECT COUNT(*) AS cnt FROM bandari_rag_fts WHERE chunk_id LIKE 'ba_dir_%'").get() as {
+      cnt: number;
+    }
+  ).cnt;
+  if (ftsDirCnt < BANDAR_ABBAS_DIRECTORY_ENTRIES.length) {
+    db.prepare("DELETE FROM bandari_rag_fts WHERE chunk_id LIKE 'ba_dir_%'").run();
+    const insertFts = db.prepare(`
+      INSERT INTO bandari_rag_fts (chunk_id, bandari_raw, bandari_normalized, persian_meaning, keywords)
+      VALUES (?, ?, ?, ?, ?)
+    `);
+    db.exec('BEGIN');
+    try {
+      for (const item of BANDAR_ABBAS_DIRECTORY_ENTRIES) {
+        insertFts.run(
+          `ba_dir_${item.id}`,
+          `${item.nameFa} — ${item.categoryLabelFa} (بندرعباس)`,
+          normalizePersianText(`بندرعباس ${item.nameFa} ${item.specialtyFa} ${item.districtFa} ${item.addressFa}`),
+          `${item.descriptionFa} | نشانی: ${item.addressFa}${item.phone ? ` | تماس: ${item.phone}` : ''}`,
+          normalizePersianText(
+            `بندرعباس ${item.categoryLabelFa} ${item.specialtyFa} ${item.amenitiesFa.join(' ')}`
+          )
         );
       }
       db.exec('COMMIT');
@@ -1372,6 +1697,301 @@ export function getBandarLengehTrafficFromDb(): BandarLengehTrafficDbPayload {
   };
 }
 
+export interface BandarAbbasTrafficDbPayload {
+  source: 'sqlite';
+  schemaTable: string;
+  center: typeof BANDAR_ABBAS_CENTER;
+  corridors: BandarLengehCorridor[];
+  billArticles: BandarLengehBillArticle[];
+  cameras: BandarLengehCamera[];
+  summary: {
+    corridorCount: number;
+    articleCount: number;
+    cameraCount: number;
+    totalLengthKm: number;
+    restrictedCount: number;
+    lastUpdatedAt: string;
+  };
+}
+
+export function getBandarAbbasTrafficFromDb(): BandarAbbasTrafficDbPayload {
+  const db = getDialectDb();
+  const corRows = db
+    .prepare(
+      `SELECT id, code, name_fa, zone_type, zone_label_fa, lanes, one_way,
+              speed_limit_kmh, length_km, peak_window_fa, heavy_vehicle_allowed,
+              congestion_level, coords_json, regulation_note_fa, updated_at
+       FROM traffic_corridors_master
+       WHERE city = ?
+       ORDER BY code ASC`
+    )
+    .all('بندرعباس') as Array<{
+    id: string;
+    code: string;
+    name_fa: string;
+    zone_type: string;
+    zone_label_fa: string;
+    lanes: number;
+    one_way: number;
+    speed_limit_kmh: number;
+    length_km: number;
+    peak_window_fa: string;
+    heavy_vehicle_allowed: number;
+    congestion_level: string;
+    coords_json: string;
+    regulation_note_fa: string;
+    updated_at: number;
+  }>;
+
+  const billRows = db
+    .prepare(
+      `SELECT id, article_number, title_fa, category_fa, summary_fa,
+              enforcement_hours_fa, scope_fa, priority, status, updated_at
+       FROM bandar_abbas_traffic_bill
+       ORDER BY article_number ASC`
+    )
+    .all() as Array<{
+    id: string;
+    article_number: number;
+    title_fa: string;
+    category_fa: string;
+    summary_fa: string;
+    enforcement_hours_fa: string;
+    scope_fa: string;
+    priority: string;
+    status: string;
+    updated_at: number;
+  }>;
+
+  const camRows = db
+    .prepare(
+      `SELECT id, name_fa, lat, lon, camera_type_fa, speed_limit_kmh, status, axis_code, updated_at
+       FROM bandar_abbas_cameras
+       ORDER BY id ASC`
+    )
+    .all() as Array<{
+    id: string;
+    name_fa: string;
+    lat: number;
+    lon: number;
+    camera_type_fa: string;
+    speed_limit_kmh: number;
+    status: string;
+    axis_code: string;
+    updated_at: number;
+  }>;
+
+  const corridors: BandarLengehCorridor[] = corRows.map((r) => {
+    let parsedCoords: Array<[number, number]> = [];
+    try {
+      const raw = JSON.parse(r.coords_json);
+      if (Array.isArray(raw)) {
+        parsedCoords = raw.filter(
+          (p): p is [number, number] =>
+            Array.isArray(p) && p.length === 2 && typeof p[0] === 'number' && typeof p[1] === 'number'
+        );
+      }
+    } catch {
+      parsedCoords = [];
+    }
+    return {
+      id: r.id,
+      code: r.code,
+      nameFa: r.name_fa,
+      zoneType: r.zone_type as LengehZoneType,
+      zoneLabelFa: r.zone_label_fa,
+      lanes: r.lanes,
+      oneWay: Boolean(r.one_way),
+      speedLimitKmh: r.speed_limit_kmh,
+      lengthKm: r.length_km,
+      peakWindowFa: r.peak_window_fa,
+      heavyVehicleAllowed: Boolean(r.heavy_vehicle_allowed),
+      congestionLevel: r.congestion_level as LengehCongestionLevel,
+      coords: parsedCoords,
+      regulationNoteFa: r.regulation_note_fa,
+    };
+  });
+
+  const billArticles: BandarLengehBillArticle[] = billRows.map((r) => ({
+    id: r.id,
+    articleNumber: r.article_number,
+    titleFa: r.title_fa,
+    categoryFa: r.category_fa,
+    summaryFa: r.summary_fa,
+    enforcementHoursFa: r.enforcement_hours_fa,
+    scopeFa: r.scope_fa,
+    priority: r.priority as BandarLengehBillArticle['priority'],
+    status: r.status as BandarLengehBillArticle['status'],
+  }));
+
+  const cameras: BandarLengehCamera[] = camRows.map((r) => ({
+    id: r.id,
+    nameFa: r.name_fa,
+    lat: r.lat,
+    lon: r.lon,
+    cameraTypeFa: r.camera_type_fa,
+    speedLimitKmh: r.speed_limit_kmh,
+    status: r.status === 'caution' ? 'caution' : 'online',
+    axisCode: r.axis_code,
+  }));
+
+  const maxUpdated = Math.max(
+    0,
+    ...corRows.map((r) => r.updated_at || 0),
+    ...billRows.map((r) => r.updated_at || 0),
+    ...camRows.map((r) => r.updated_at || 0)
+  );
+
+  return {
+    source: 'sqlite',
+    schemaTable: 'bandar_abbas_traffic_bill + traffic_corridors_master',
+    center: BANDAR_ABBAS_CENTER,
+    corridors,
+    billArticles,
+    cameras,
+    summary: {
+      corridorCount: corridors.length,
+      articleCount: billArticles.length,
+      cameraCount: cameras.length,
+      totalLengthKm: Number(corridors.reduce((acc, c) => acc + c.lengthKm, 0).toFixed(1)),
+      restrictedCount: corridors.filter((c) => !c.heavyVehicleAllowed || c.oneWay).length,
+      lastUpdatedAt: maxUpdated ? new Date(maxUpdated).toISOString() : new Date().toISOString(),
+    },
+  };
+}
+
+export interface BandarAbbasDirectorySummary {
+  totalEntries: number;
+  hospitalsCount: number;
+  clinicsCount: number;
+  doctorsCount: number;
+  pharmaciesCount: number;
+  dentalCount: number;
+  medicalBuildingsCount: number;
+  storesCount: number;
+  bazaarsCount: number;
+  hotelsCount: number;
+  restaurantsCount: number;
+  businessesCount: number;
+  lastUpdatedAt: string;
+}
+
+export interface BandarAbbasDirectoryDbPayload {
+  source: 'sqlite';
+  schemaTable: 'bandar_abbas_directory';
+  entries: BandarAbbasDirectoryEntry[];
+  specialties: string[];
+  summary: BandarAbbasDirectorySummary;
+}
+
+export function getBandarAbbasDirectoryFromDb(filters?: {
+  category?: string;
+  specialty?: string;
+  q?: string;
+}): BandarAbbasDirectoryDbPayload {
+  const db = getDialectDb();
+  const rows = db
+    .prepare(
+      `SELECT id, name_fa, category, category_label_fa, specialty_fa, district_fa,
+              address_fa, phone, hours_fa, scale_fa, amenities_json, description_fa,
+              lat, lon, city, verified, updated_at
+       FROM bandar_abbas_directory
+       ORDER BY category ASC, name_fa ASC`
+    )
+    .all() as Array<{
+    id: string;
+    name_fa: string;
+    category: string;
+    category_label_fa: string;
+    specialty_fa: string;
+    district_fa: string;
+    address_fa: string;
+    phone: string;
+    hours_fa: string;
+    scale_fa: string;
+    amenities_json: string;
+    description_fa: string;
+    lat: number;
+    lon: number;
+    city: string;
+    verified: number;
+    updated_at: number;
+  }>;
+
+  const allEntries: BandarAbbasDirectoryEntry[] = rows.map((r) => {
+    let amenitiesFa: string[] = [];
+    try {
+      const parsed = JSON.parse(r.amenities_json);
+      if (Array.isArray(parsed)) {
+        amenitiesFa = parsed.filter((x): x is string => typeof x === 'string');
+      }
+    } catch {
+      amenitiesFa = [];
+    }
+    return {
+      id: r.id,
+      nameFa: r.name_fa,
+      category: r.category as BandarAbbasDirectoryCategory,
+      categoryLabelFa: r.category_label_fa,
+      specialtyFa: r.specialty_fa,
+      districtFa: r.district_fa,
+      addressFa: r.address_fa,
+      phone: r.phone,
+      hoursFa: r.hours_fa,
+      scaleFa: r.scale_fa,
+      amenitiesFa,
+      descriptionFa: r.description_fa,
+      lat: r.lat,
+      lon: r.lon,
+      city: 'بندرعباس',
+      verified: Boolean(r.verified),
+    };
+  });
+
+  const maxUpdated = Math.max(0, ...rows.map((r) => r.updated_at || 0));
+  const summary: BandarAbbasDirectorySummary = {
+    totalEntries: allEntries.length,
+    hospitalsCount: allEntries.filter((e) => e.category === 'hospital').length,
+    clinicsCount: allEntries.filter((e) => e.category === 'clinic').length,
+    doctorsCount: allEntries.filter((e) => e.category === 'doctor').length,
+    pharmaciesCount: allEntries.filter((e) => e.category === 'pharmacy').length,
+    dentalCount: allEntries.filter((e) => e.category === 'dental').length,
+    medicalBuildingsCount: allEntries.filter((e) => e.category === 'medical_building').length,
+    storesCount: allEntries.filter((e) => e.category === 'store').length,
+    bazaarsCount: allEntries.filter((e) => e.category === 'bazaar').length,
+    hotelsCount: allEntries.filter((e) => e.category === 'hotel').length,
+    restaurantsCount: allEntries.filter((e) => e.category === 'restaurant').length,
+    businessesCount: allEntries.filter((e) => e.category === 'business').length,
+    lastUpdatedAt: maxUpdated ? new Date(maxUpdated).toISOString() : new Date().toISOString(),
+  };
+
+  const specialties = Array.from(
+    new Set(allEntries.filter((e) => e.category === 'doctor').map((e) => e.specialtyFa))
+  );
+
+  const catFilter = (filters?.category ?? '').trim();
+  const specFilter = (filters?.specialty ?? '').trim();
+  const qNorm = normalizePersianText((filters?.q ?? '').trim());
+
+  const filtered = allEntries.filter((item) => {
+    if (catFilter && catFilter !== 'all' && item.category !== catFilter) return false;
+    if (specFilter && specFilter !== 'all' && item.specialtyFa !== specFilter) return false;
+    if (!qNorm) return true;
+    const hay = normalizePersianText(
+      `${item.nameFa} ${item.categoryLabelFa} ${item.specialtyFa} ${item.districtFa} ${item.addressFa} ${item.descriptionFa} ${item.amenitiesFa.join(' ')}`
+    );
+    return hay.includes(qNorm);
+  });
+
+  return {
+    source: 'sqlite',
+    schemaTable: 'bandar_abbas_directory',
+    entries: filtered,
+    specialties,
+    summary,
+  };
+}
+
 export interface SqliteDiagnostics {
   engine: string;
   file: string;
@@ -1401,11 +2021,14 @@ export function getSqliteDiagnostics(): SqliteDiagnostics {
   const tableSpecs = [
     { name: 'bandari_vocabulary_master', titleFa: 'واژگان جامع گویش بندری', indexed: true },
     { name: 'bandari_phrases_master', titleFa: 'عبارات کاربردی و مسیریابی رانندگان', indexed: true },
-    { name: 'bandari_rag_fts', titleFa: 'شاخص جستجوی تمام‌متن FTS5 (شامل بندرلنگه)', indexed: true },
+    { name: 'bandari_rag_fts', titleFa: 'شاخص جستجوی تمام‌متن FTS5 (بندرلنگه و بندرعباس)', indexed: true },
     { name: 'dialect_info_master', titleFa: 'شناسنامه گویش‌های هرمزگان', indexed: false },
-    { name: 'traffic_corridors_master', titleFa: 'محورها و لایه ترافیکی بندرلنگه', indexed: true },
+    { name: 'traffic_corridors_master', titleFa: 'محورها و لایه ترافیکی بندرلنگه و بندرعباس', indexed: true },
     { name: 'bandar_lengeh_traffic_bill', titleFa: 'مواد لایحه ترافیکی بندرلنگه', indexed: true },
     { name: 'bandar_lengeh_cameras', titleFa: 'دوربین‌های هوشمند بندرلنگه', indexed: true },
+    { name: 'bandar_abbas_directory', titleFa: 'دایرکتوری جامع شهرستان بندرعباس (پزشکان، بیمارستان‌ها، فروشگاه‌ها و کسب‌وکارها)', indexed: true },
+    { name: 'bandar_abbas_traffic_bill', titleFa: 'مواد لایحه ترافیکی بندرعباس', indexed: true },
+    { name: 'bandar_abbas_cameras', titleFa: 'دوربین‌های هوشمند بندرعباس', indexed: true },
   ];
 
   const tables = tableSpecs.map((spec) => {
@@ -1449,8 +2072,9 @@ export function syncAndOptimizeSqliteDb(): {
   const nowTs = Date.now();
   const nowIso = new Date(nowTs).toISOString();
 
-  // Re-sync Bandar Lengeh traffic plan & FTS entries idempotently
+  // Re-sync Bandar Lengeh and Bandar Abbas county tables & FTS entries idempotently
   seedBandarLengehTrafficTables(db, nowTs);
+  seedBandarAbbasCountyTables(db, nowTs);
 
   // Optimize FTS5 index, gather planner statistics, and run passive WAL checkpoint
   try {

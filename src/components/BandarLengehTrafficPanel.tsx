@@ -85,15 +85,32 @@ function sanitizeCsvCell(value: string | number | boolean): string {
   return `"${safe.replace(/"/g, '""')}"`;
 }
 
-export function BandarLengehTrafficPanel({ compact = false }: { compact?: boolean }) {
+export function BandarLengehTrafficPanel({
+  compact = false,
+  city = 'bandar-lengeh',
+}: {
+  compact?: boolean;
+  city?: 'bandar-lengeh' | 'bandar-abbas';
+}) {
+  const isAbbas = city === 'bandar-abbas';
+  const cityLabelFa = isAbbas ? 'بندرعباس' : 'بندرلنگه';
+  const endpointBase = isAbbas ? '/api/traffic/bandar-abbas' : '/api/traffic/bandar-lengeh';
+  const defaultCorridorId = isAbbas ? 'BA-COR-01' : 'BL-COR-01';
+
   const [data, setData] = useState<BandarLengehApiResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [zone, setZone] = useState<'all' | LengehZoneType>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [mapScope, setMapScope] = useState<'city' | 'region'>('city');
-  const [selectedCorridorId, setSelectedCorridorId] = useState<string | null>('BL-COR-01');
+  const [selectedCorridorId, setSelectedCorridorId] = useState<string | null>(defaultCorridorId);
   const [exportMsg, setExportMsg] = useState<string | null>(null);
+
+  useEffect(() => {
+    setSelectedCorridorId(defaultCorridorId);
+    setZone('all');
+    setSearchQuery('');
+  }, [defaultCorridorId]);
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -104,10 +121,10 @@ export function BandarLengehTrafficPanel({ compact = false }: { compact?: boolea
       const trimmed = searchQuery.trim();
       if (trimmed) params.set('q', trimmed);
 
-      const url = `/api/traffic/bandar-lengeh${params.toString() ? `?${params.toString()}` : ''}`;
+      const url = `${endpointBase}${params.toString() ? `?${params.toString()}` : ''}`;
       const res = await fetch(url);
       if (!res.ok) {
-        throw new Error('دریافت اطلاعات لایحه ترافیکی بندرلنگه ناموفق بود.');
+        throw new Error(`دریافت اطلاعات لایحه ترافیکی ${cityLabelFa} ناموفق بود.`);
       }
       const json = (await res.json()) as BandarLengehApiResponse;
       setData(json);
@@ -119,7 +136,7 @@ export function BandarLengehTrafficPanel({ compact = false }: { compact?: boolea
     } finally {
       setLoading(false);
     }
-  }, [zone, searchQuery, selectedCorridorId]);
+  }, [zone, searchQuery, selectedCorridorId, endpointBase, cityLabelFa]);
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -135,11 +152,17 @@ export function BandarLengehTrafficPanel({ compact = false }: { compact?: boolea
 
   // Project lat/lon into SVG viewport coordinates
   const mapBounds = useMemo(() => {
+    if (isAbbas) {
+      if (mapScope === 'region') {
+        return { minLat: 27.10, maxLat: 27.27, minLon: 56.05, maxLon: 56.43 };
+      }
+      return { minLat: 27.155, maxLat: 27.215, minLon: 56.20, maxLon: 56.37 };
+    }
     if (mapScope === 'region') {
       return { minLat: 26.52, maxLat: 26.75, minLon: 54.24, maxLon: 54.96 };
     }
     return { minLat: 26.544, maxLat: 26.594, minLon: 54.840, maxLon: 54.942 };
-  }, [mapScope]);
+  }, [mapScope, isAbbas]);
 
   const SVG_W = 680;
   const SVG_H = 300;
@@ -179,7 +202,7 @@ export function BandarLengehTrafficPanel({ compact = false }: { compact?: boolea
 
   const handleExportCsv = () => {
     if (!data) return;
-    let csv = '\uFEFF"لایحه و لایه ترافیکی شهرستان بندرلنگه (خروجی مستقیم SQLite)"\n\n';
+    let csv = `\uFEFF"لایحه و لایه ترافیکی شهرستان ${cityLabelFa} (خروجی مستقیم SQLite)"\n\n`;
     csv += '"بخش اول: محورهای ترافیکی"\n';
     csv += '"کد","نام محور","نوع محدوده","تعداد خط","یک‌طرفه","سرعت مجاز","طول (km)","ناوگان سنگین","وضعیت","ضابطه"\n';
     for (const c of data.corridors) {
@@ -213,12 +236,12 @@ export function BandarLengehTrafficPanel({ compact = false }: { compact?: boolea
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = `bandar-lengeh-traffic-bill-${Date.now()}.csv`;
+    link.download = `${city}-traffic-bill-${Date.now()}.csv`;
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
     URL.revokeObjectURL(url);
-    setExportMsg('فایل اکسل (CSV) لایحه و محورهای ترافیکی بندرلنگه دریافت شد.');
+    setExportMsg(`فایل اکسل (CSV) لایحه و محورهای ترافیکی ${cityLabelFa} دریافت شد.`);
     window.setTimeout(() => setExportMsg(null), 3500);
   };
 
@@ -228,12 +251,12 @@ export function BandarLengehTrafficPanel({ compact = false }: { compact?: boolea
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = `bandar-lengeh-traffic-plan-${Date.now()}.json`;
+    link.download = `${city}-traffic-plan-${Date.now()}.json`;
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
     URL.revokeObjectURL(url);
-    setExportMsg('فایل ساختاریافته JSON لایحه ترافیکی بندرلنگه دریافت شد.');
+    setExportMsg(`فایل ساختاریافته JSON لایحه ترافیکی ${cityLabelFa} دریافت شد.`);
     window.setTimeout(() => setExportMsg(null), 3500);
   };
 
@@ -247,10 +270,12 @@ export function BandarLengehTrafficPanel({ compact = false }: { compact?: boolea
         <div className="space-y-1">
           <div className="inline-flex items-center gap-1.5 text-xs font-bold text-teal-800">
             <Scale className="w-4 h-4 text-teal-700" />
-            لایحه و لایه ترافیکی شهرستان بندرلنگه و بندر کنگ
+            {isAbbas
+              ? 'لایحه و لایه ترافیکی کلانشهر و شهرستان بندرعباس'
+              : 'لایحه و لایه ترافیکی شهرستان بندرلنگه و بندر کنگ'}
           </div>
           <h3 className="text-lg font-bold text-slate-900">
-            سامانه یکپارچه محورها، ضوابط عبورومرور و دوربین‌های هوشمند بندرلنگه
+            {`سامانه یکپارچه محورها، ضوابط عبورومرور و دوربین‌های هوشمند ${cityLabelFa}`}
           </h3>
           <p className="text-xs text-slate-600">
             مستقیم از پایگاه داده SQLite همراه با نقشه برداری تعاملی، فیلتر محدوده و خروجی رسمی CSV/JSON.
@@ -363,7 +388,7 @@ export function BandarLengehTrafficPanel({ compact = false }: { compact?: boolea
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="جست‌وجوی محور یا کد (BL-101)..."
+              placeholder={`جست‌وجوی محور یا کد (${isAbbas ? 'BA-101' : 'BL-101'})...`}
               className="w-full pr-9 pl-3 py-2 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:border-teal-600 focus:outline-none text-xs text-slate-900"
             />
           </div>
@@ -375,7 +400,7 @@ export function BandarLengehTrafficPanel({ compact = false }: { compact?: boolea
             <div className="px-4 py-2.5 border-b border-slate-800 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-200">
               <span className="inline-flex items-center gap-1.5 font-bold">
                 <Compass className="w-4 h-4 text-teal-400" />
-                نقشه برداری لایه ترافیکی بندرلنگه
+                {`نقشه برداری لایه ترافیکی ${cityLabelFa}`}
               </span>
               <div className="flex items-center bg-slate-900 rounded-lg p-0.5 border border-slate-700">
                 <button
@@ -385,7 +410,7 @@ export function BandarLengehTrafficPanel({ compact = false }: { compact?: boolea
                     mapScope === 'city' ? 'bg-teal-600 text-white' : 'text-slate-300 hover:text-white'
                   }`}
                 >
-                  بافت شهری و کنگ
+                  {isAbbas ? 'بافت شهری بندرعباس' : 'بافت شهری و کنگ'}
                 </button>
                 <button
                   type="button"
@@ -394,7 +419,7 @@ export function BandarLengehTrafficPanel({ compact = false }: { compact?: boolea
                     mapScope === 'region' ? 'bg-teal-600 text-white' : 'text-slate-300 hover:text-white'
                   }`}
                 >
-                  کل محور تا چارک و مقام
+                  {isAbbas ? 'بندر رجایی تا سه‌راه ایسین' : 'کل محور تا چارک و مقام'}
                 </button>
               </div>
             </div>
@@ -404,7 +429,7 @@ export function BandarLengehTrafficPanel({ compact = false }: { compact?: boolea
                 viewBox={`0 0 ${SVG_W} ${SVG_H}`}
                 className="w-full h-full block select-none"
                 role="img"
-                aria-label="نقشه محورهای ترافیکی بندرلنگه"
+                aria-label={`نقشه محورهای ترافیکی ${cityLabelFa}`}
               >
                 {/* Coastal grid & water gradient hint */}
                 <defs>

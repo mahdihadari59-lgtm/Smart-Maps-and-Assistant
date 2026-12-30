@@ -535,7 +535,7 @@ const PERSIAN_TTS_STYLE_PROMPTS: Record<PersianTtsStyle, string> = {
   tour_guide:
     'Expressive, engaging, culturally knowledgeable Iranian Persian documentary narrator and tour guide. Read with warmth, fluid melody, graceful pacing, and authentic pronunciation of Persian Gulf, Qeshm, Hormuz, and Bandar Abbas heritage names.',
   dialect_guide:
-    'Friendly, clear native Iranian Persian language teacher specializing in Bandar Abbas dialect. Pronounce Persian explanations fluently and articulate local Bandari terms slowly and distinctly so listeners easily catch every vowel and consonant.',
+    'Warm, hospitable, expressive Iranian Persian storyteller and cultural guide from Bandar Abbas and the Persian Gulf coast. Speak with natural coastal warmth and lively melody, pronouncing local Bandari and Hormozgan dialect words distinctly and naturally so travelers feel welcomed by a friendly local guide.',
 };
 
 export const MAX_PERSIAN_TTS_CHARS = 1800;

@@ -7,6 +7,7 @@ import { useEffect, useMemo, useState } from 'react';
 import {
   Anchor,
   BookOpen,
+  Calculator,
   CheckCircle2,
   Factory,
   Headphones,
@@ -22,6 +23,7 @@ import {
   HORMOZGAN_TRANSPORT_SECTORS,
   TRANSIT_RESEARCH_BRIEFS,
 } from '../data/hormozganTransitLogistics.ts';
+import { PortTariffCalculatorPanel } from './PortTariffCalculatorPanel.tsx';
 import { speakPersianFluently, stopPersianSpeech } from '../utils/persianSpeech.ts';
 import { toPersianDigits } from '../utils/shamsiCalendar.ts';
 import type { GpsTarget } from '../utils/globalSearch.ts';
@@ -30,10 +32,11 @@ interface TransitPortsIndustryPanelProps {
   onNavigateGps?: (target: Omit<GpsTarget, 'nonce'>) => void;
 }
 
-type TransitSubTab = 'ports' | 'factories' | 'transport' | 'research';
+type TransitSubTab = 'ports' | 'tariffs' | 'factories' | 'transport' | 'research';
 
 const SUB_TABS: Array<{ id: TransitSubTab; labelFa: string; icon: typeof Anchor }> = [
   { id: 'ports', labelFa: 'بنادر تجاری', icon: Anchor },
+  { id: 'tariffs', labelFa: 'عوارض بندری و گمرک', icon: Calculator },
   { id: 'factories', labelFa: 'کارخانه‌ها و صنایع', icon: Factory },
   { id: 'transport', labelFa: 'شرکت‌ها و حمل‌ونقل', icon: Truck },
   { id: 'research', labelFa: 'تحقیقات ترانزیتی', icon: BookOpen },
@@ -138,16 +141,18 @@ export function TransitPortsIndustryPanel({ onNavigateGps }: TransitPortsIndustr
           </p>
         </div>
 
-        <div className="relative w-full lg:w-72 shrink-0">
-          <Search className="w-4 h-4 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-          <input
-            type="text"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="جست‌وجو در بنادر، صنایع و حمل‌ونقل..."
-            className="w-full pr-9 pl-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs text-slate-900 dark:text-slate-100 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
-          />
-        </div>
+        {subTab !== 'tariffs' && (
+          <div className="relative w-full lg:w-72 shrink-0">
+            <Search className="w-4 h-4 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              type="text"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="جست‌وجو در بنادر، صنایع و حمل‌ونقل..."
+              className="w-full pr-9 pl-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs text-slate-900 dark:text-slate-100 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
+            />
+          </div>
+        )}
       </div>
 
       {/* Sub-tabs */}
@@ -174,6 +179,8 @@ export function TransitPortsIndustryPanel({ onNavigateGps }: TransitPortsIndustr
       </div>
 
       {/* Content */}
+      {subTab === 'tariffs' && <PortTariffCalculatorPanel />}
+
       {subTab === 'ports' && (
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
           {filteredPorts.map((port) => {

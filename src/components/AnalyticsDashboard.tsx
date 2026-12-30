@@ -21,6 +21,8 @@ import {
 } from 'recharts';
 import type { GeoRecord } from '../types/geo';
 import { ShieldAlert, Video, MapPin, Database, Sparkles, Building2, Layers, BookOpen } from 'lucide-react';
+import { useDatabaseDashboardStats } from '../hooks/useDatabaseDashboardStats.ts';
+import { computeDashboardMetrics } from '../utils/dashboardMetrics.ts';
 
 interface AnalyticsDashboardProps {
   records: GeoRecord[];
@@ -30,6 +32,11 @@ const CHART_COLORS = ['#0d9488', '#0284c7', '#6366f1', '#f59e0b', '#ec4899', '#1
 
 export function AnalyticsDashboard({ records }: AnalyticsDashboardProps) {
   const [subView, setSubView] = useState<'distribution' | 'safety' | 'knowledgeGraph'>('distribution');
+  const { status, firestoreCounts } = useDatabaseDashboardStats();
+  const metrics = useMemo(
+    () => computeDashboardMetrics(status, firestoreCounts, records),
+    [status, firestoreCounts, records]
+  );
 
   // 1. City Distribution Data
   const cityData = useMemo(() => {
@@ -85,16 +92,18 @@ export function AnalyticsDashboard({ records }: AnalyticsDashboardProps) {
     { zone: 'محور میناب - جاسک', cameras: 5, riskScore: 84, accidents: 51, status: 'بحرانی' },
   ], []);
 
-  // 5. Knowledge Graph Entities / Schema summary
+  // 5. Knowledge Graph Entities / Live Database summary
   const graphEntitiesSummary = useMemo(() => [
     { type: 'Administrative County (شهرستان)', count: 13, schemaTable: 'counties' },
-    { type: 'Island (جزیره)', count: 14, schemaTable: 'islands' },
-    { type: 'POI / Destination (مکان)', count: records.filter(r => r.tableName === 'pois').length + 240, schemaTable: 'pois' },
-    { type: 'Traditional Market (بازار)', count: records.filter(r => r.tableName === 'markets').length + 85, schemaTable: 'markets' },
-    { type: 'School & Educational (مرکز آموزشی)', count: records.filter(r => r.tableName === 'schools').length + 320, schemaTable: 'schools' },
-    { type: 'Traffic Camera (دوربین نظارتی)', count: 56, schemaTable: 'traffic_cameras' },
-    { type: 'Accident Hotspot (نقطه حادثه‌خیز)', count: 48, schemaTable: 'accident_hotspots' },
-  ], [records]);
+    { type: 'Bandar Abbas Directory (بانک خدمات بندرعباس)', count: metrics.bandarAbbasDir.totalEntries, schemaTable: 'bandar_abbas_directory' },
+    { type: 'Registered Businesses (کسب‌وکارهای استان)', count: metrics.totalBusinessesRegistry, schemaTable: 'business_geo_registry' },
+    { type: 'POI / Destination (مکان بارگذاری‌شده)', count: metrics.poisCount, schemaTable: 'pois' },
+    { type: 'Traditional Market (بازار بارگذاری‌شده)', count: metrics.marketsCount, schemaTable: 'markets' },
+    { type: 'School & Educational (مرکز آموزشی)', count: metrics.schoolsCount, schemaTable: 'schools' },
+    { type: 'Traffic Corridors (محورهای بندرعباس و لنگه)', count: metrics.totalCorridors, schemaTable: 'traffic_corridors_master' },
+    { type: 'Traffic & Speed Cameras (دوربین‌های ثبت‌شده)', count: metrics.totalTrackedCameras, schemaTable: 'traffic_cameras' },
+    { type: 'SQLite Total Rows (مجموع رکوردهای SQLite)', count: metrics.sqliteRows ?? metrics.totalGeoRecords, schemaTable: 'hormozgan_offline_rag.db' },
+  ], [metrics]);
 
   return (
     <div className="space-y-6">
@@ -267,8 +276,8 @@ export function AnalyticsDashboard({ records }: AnalyticsDashboardProps) {
               </p>
             </div>
             <div className="text-left md:text-right shrink-0">
-              <div className="text-xs text-slate-500">مجموع دوربین‌های فعال</div>
-              <div className="text-xl font-bold font-mono text-slate-900">۵۶ دستگاه</div>
+              <div className="text-xs text-slate-500">مجموع دوربین‌های ثبت‌شده</div>
+              <div className="text-xl font-bold font-mono text-slate-900">{metrics.totalTrackedCameras.toLocaleString('fa-IR')} دستگاه</div>
             </div>
           </div>
 

@@ -24,9 +24,12 @@ import {
   Mic,
   Save,
   Volume2,
+  Globe,
 } from 'lucide-react';
 import type { User as FirebaseUser } from 'firebase/auth';
 import { useAuth } from '../context/AuthContext.tsx';
+import { getGoogleAdsConfig } from '../utils/googleAds.ts';
+import { getGoogleAnalyticsConfig } from '../utils/googleAnalytics.ts';
 
 interface SettingsViewProps {
   user: FirebaseUser | null;
@@ -1089,6 +1092,120 @@ ELEVENLABS_TIMEOUT_MS=${elevenCfg.timeoutMs}`;
           <span className="text-xs font-mono bg-slate-100 text-slate-800 px-3 py-1 rounded-full font-semibold">فارسی (IR)</span>
         </div>
       </div>
+
+      {/* Read-only Google Search Console, GA4 & Google Ads status card (no secret/ID inputs in UI) */}
+      {(() => {
+        const adsConfig = getGoogleAdsConfig();
+        const webTools = getGoogleAnalyticsConfig();
+        return (
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 space-y-4 shadow-xs">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                <Globe className="w-4 h-4 text-sky-600 dark:text-sky-400" />
+                <span>کنسول جست‌وجوی گوگل، آمارگیر GA4 و گوگل ادز</span>
+              </h3>
+              <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-200">
+                <CheckCircle2 className="w-3.5 h-3.5" />
+                سئو و فایل‌های ایندکس فعال
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
+              <div className="rounded-xl border border-emerald-200 dark:border-emerald-800/70 bg-emerald-50/60 dark:bg-emerald-950/30 p-3.5 space-y-1.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-bold text-slate-900 dark:text-white">Google Search Console</span>
+                  <span className="rounded-full bg-emerald-100 dark:bg-emerald-900/60 text-emerald-800 dark:text-emerald-200 px-2 py-0.5 text-[10px] font-bold">
+                    رایگان و آماده
+                  </span>
+                </div>
+                <p className="text-slate-600 dark:text-slate-300 leading-relaxed">
+                  فایل‌های <code dir="ltr" className="font-mono text-[11px]">robots.txt</code> و{' '}
+                  <code dir="ltr" className="font-mono text-[11px]">sitemap.xml</code>، متاتگ‌های{' '}
+                  <code dir="ltr" className="font-mono text-[11px]">index, follow</code> و URL کانونی فعال هستند.
+                </p>
+                <div className="text-[11px] text-slate-600 dark:text-slate-400">
+                  کد تأیید متاتگ ({' '}
+                  <code dir="ltr" className="font-mono">VITE_GOOGLE_SITE_VERIFICATION</code>):{' '}
+                  <strong className="text-slate-800 dark:text-slate-200">
+                    {webTools.searchConsoleVerificationEnabled ? 'متصل' : 'اختیاری'}
+                  </strong>
+                </div>
+              </div>
+
+              <div className="rounded-xl border border-sky-200 dark:border-sky-800/70 bg-sky-50/60 dark:bg-sky-950/30 p-3.5 space-y-1.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-bold text-slate-900 dark:text-white">Google Analytics 4</span>
+                  <span
+                    className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                      webTools.gaEnabled
+                        ? 'bg-emerald-100 dark:bg-emerald-900/60 text-emerald-800 dark:text-emerald-200'
+                        : 'bg-sky-100 dark:bg-sky-900/60 text-sky-800 dark:text-sky-200'
+                    }`}
+                  >
+                    {webTools.gaEnabled ? 'متصل' : 'رایگان (G-...)'}
+                  </span>
+                </div>
+                <p className="text-slate-600 dark:text-slate-300 leading-relaxed">
+                  ثبت آمار بازدید رایگان و رویدادها با تنظیم{' '}
+                  <code dir="ltr" className="font-mono text-[11px]">VITE_GA_MEASUREMENT_ID</code>.
+                </p>
+                <div className="text-[11px] text-slate-600 dark:text-slate-400">
+                  شناسه فعلی:{' '}
+                  <span dir="ltr" className="font-mono font-semibold text-slate-800 dark:text-slate-200">
+                    {webTools.gaMeasurementId ?? 'تنظیم نشده'}
+                  </span>
+                </div>
+              </div>
+
+              <div className="rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 p-3.5 space-y-1.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-bold text-slate-900 dark:text-white">Google Ads</span>
+                  <span
+                    className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                      adsConfig.enabled
+                        ? 'bg-emerald-100 dark:bg-emerald-900/60 text-emerald-800 dark:text-emerald-200'
+                        : 'bg-amber-100 dark:bg-amber-900/60 text-amber-800 dark:text-amber-200'
+                    }`}
+                  >
+                    {adsConfig.enabled ? 'متصل' : 'اختیاری (AW-...)'}
+                  </span>
+                </div>
+                <p className="text-slate-600 dark:text-slate-300 leading-relaxed">
+                  ویژه تبلیغات پولی با{' '}
+                  <code dir="ltr" className="font-mono text-[11px]">VITE_GOOGLE_ADS_ID</code> (مشترک روی{' '}
+                  <code dir="ltr" className="font-mono text-[11px]">gtag.js</code>).
+                </p>
+                <div className="text-[11px] text-slate-600 dark:text-slate-400">
+                  شناسه فعلی:{' '}
+                  <span dir="ltr" className="font-mono font-semibold text-slate-800 dark:text-slate-200">
+                    {adsConfig.adsId ?? 'تنظیم نشده'}
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            <div className="rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 p-3 text-xs">
+              <div className="font-bold text-slate-800 dark:text-slate-100 mb-1">
+                رویدادهای متصل‌شده برای GA4 و Google Ads
+              </div>
+              <div className="flex flex-wrap gap-2 text-[11px] text-slate-700 dark:text-slate-300">
+                <span className="rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 px-2 py-0.5 font-mono">
+                  page_view
+                </span>
+                <span className="rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 px-2 py-0.5 font-mono">
+                  calculate_port_tariff
+                </span>
+                <span className="rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 px-2 py-0.5 font-mono">
+                  export_port_tariff_csv
+                </span>
+                <span className="rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 px-2 py-0.5 font-mono">
+                  start_gps_route
+                </span>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
     </div>
   );
 }

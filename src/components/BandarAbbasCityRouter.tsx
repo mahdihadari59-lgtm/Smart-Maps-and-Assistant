@@ -55,7 +55,28 @@ import {
 } from '../utils/speedCameraAlerts.ts';
 import { playTrafficAlertChime } from '../utils/trafficVoiceAlerts.ts';
 import { speakPersianFluently, stopPersianSpeech } from '../utils/persianSpeech.ts';
+import {
+  findNearestSegmentIndex,
+  speedSourceLabelFa,
+  type SpeedSource,
+} from '../utils/gpsSpeedTracker.ts';
+import { detectOffRoute } from '../utils/tripRecorder.ts';
+import { haversineDistanceKm } from '../utils/routingEngine.ts';
 import { computeBearingDeg, toPersianDigits } from '../utils/shamsiCalendar.ts';
+
+export interface CityHudSnapshot {
+  destinationLabel: string;
+  nextInstructionFa: string;
+  remainingKm: number;
+  remainingMin: number;
+  speedLimitKmh: number;
+  speedKmh: number;
+  speedSource: SpeedSource;
+  nearestCameraName: string | null;
+  nearestCameraDistanceM: number | null;
+  offRouteDistanceM: number | null;
+  onReroute: () => void;
+}
 
 interface BandarAbbasCityRouterProps {
   userLat: number;
@@ -63,8 +84,11 @@ interface BandarAbbasCityRouterProps {
   gpsActive: boolean;
   gpsAccuracyM: number | null;
   liveSpeedKmh: number;
+  liveSpeedSource: SpeedSource;
+  hasRealGpsFix: boolean;
   onToggleGps: () => void;
   initialDestCoords?: { lat: number; lon: number; label: string; nonce: number } | null;
+  onHudSnapshot?: (snapshot: CityHudSnapshot) => void;
 }
 
 type NodeFilter = 'all' | 'neighborhood' | 'boulevard' | 'alley_street';
@@ -115,8 +139,11 @@ export function BandarAbbasCityRouter({
   gpsActive,
   gpsAccuracyM,
   liveSpeedKmh,
+  liveSpeedSource,
+  hasRealGpsFix,
   onToggleGps,
   initialDestCoords,
+  onHudSnapshot,
 }: BandarAbbasCityRouterProps) {
   const [originId, setOriginId] = useState<string>('saheli-haqqani');
   const [destId, setDestId] = useState<string>('alley-mokhaberat');
@@ -131,10 +158,11 @@ export function BandarAbbasCityRouter({
   const [cruiseTargetKmh, setCruiseTargetKmh] = useState<number>(60);
   const [speedOverrideKmh, setSpeedOverrideKmh] = useState<number | null>(null);
   const [voiceEnabled, setVoiceEnabled] = useState<boolean>(true);
+  const [isRealNavActive, setIsRealNavActive] = useState<boolean>(false);
   const [isDrivingSim, setIsDrivingSim] = useState<boolean>(false);
-  const [simProgress, setSimProgress] = useState<number>(0); // 0..1
+  const [simProgress, setSimProgress] = useState<number>(0); // 0..1 (demo only)
   const [voiceStatusFa, setVoiceStatusFa] = useState<string>(
-    'آماده برای مسیریابی درون‌شهری و کروز پایش سرعت خودرو در بندرعباس.'
+    'آماده برای مسیریابی واقعی درون‌شهری بندرعباس با GPS و سرعت‌سنج دستگاه.'
   );
 
   const lastAlertMapRef = useRef<Record<string, number>>({});
@@ -172,13 +200,49 @@ export function BandarAbbasCityRouter({
     [originId, destId, routeMode, schedule]
   );
 
-  // Current active segment & simulated vehicle position along the route
+  // Current active segment & REAL GPS vehicle position (or demo interpolation only in simulation mode)
   const vehicleState = useMemo(() => {
-    if (!routePlan || routePlan.segments.length === 0) {
-      const originNode = nodeMap.get(originId) ?? BANDAR_ABBAS_NODES[0];
+    const originNode = nodeMap.get(originId) ?? BANDAR_ABBAS_NODES[0];
+    const destNode = nodeMap.get(destId) ?? BANDAR_ABBAS_NODES[BANDAR_ABBAS_NODES.length - 1];
+
+    // Real GPS mode (default)
+    if (!isDrivingSim) {
+      const useRealCoord = hasRealGpsFix && gpsActive;
+      const lat = useRealCoord ? userLat : originNode.lat;
+      const lon = useRealCoord ? userLon : originNode.lon;
+      const segments = routePlan?.segments ?? [];
+      const activeSegIdx =
+        useRealCoord && segments.length > 0 ? findNearestSegmentIndex(lat, lon, segments) : 0;
+      const activeSegment = segments[activeSegIdx] ?? null;
+      const remainingKm = Number(haversineDistanceKm(lat, lon, destNode.lat, destNode.lon).toFixed(2));
+      const avgSpeed = Math.max(15, routePlan?.avgSpeedKmh ?? 32);
+      const remainingMin = useRealCoord
+        ? Math.max(0, Math.round((remainingKm / avgSpeed) * 60))
+        : routePlan?.totalDurationMin ?? 0;
       return {
-        lat: userInsideCity && gpsActive ? userLat : originNode.lat,
-        lon: userInsideCity && gpsActive ? userLon : originNode.lon,
+        lat,
+        lon,
+        bearing: activeSegment
+          ? computeBearingDeg(
+              activeSegment.fromNode.lat,
+              activeSegment.fromNode.lon,
+              activeSegment.toNode.lat,
+              activeSegment.toNode.lon
+            )
+          : 90,
+        activeSegIdx,
+        activeSegment,
+        remainingKm,
+        remainingMin,
+        simSpeedKmh: 0,
+      };
+    }
+
+    // Explicit demo simulation mode
+    if (!routePlan || routePlan.segments.length === 0) {
+      return {
+        lat: originNode.lat,
+        lon: originNode.lon,
         bearing: 90,
         activeSegIdx: 0,
         activeSegment: null,
@@ -211,11 +275,9 @@ export function BandarAbbasCityRouter({
     const remainingKm = Number(Math.max(0, totalKm - targetKm).toFixed(2));
     const remainingMin =
       totalKm > 0 ? Math.max(0, Math.round(routePlan.totalDurationMin * (remainingKm / totalKm))) : 0;
-    const autoSimSpeed = isDrivingSim
-      ? cruiseEnabled
-        ? Math.min(cruiseTargetKmh, seg.effectiveSpeedKmh + 6)
-        : seg.effectiveSpeedKmh
-      : 0;
+    const autoSimSpeed = cruiseEnabled
+      ? Math.min(cruiseTargetKmh, seg.effectiveSpeedKmh + 6)
+      : seg.effectiveSpeedKmh;
 
     return {
       lat,
@@ -231,8 +293,9 @@ export function BandarAbbasCityRouter({
     routePlan,
     nodeMap,
     originId,
-    userInsideCity,
+    destId,
     gpsActive,
+    hasRealGpsFix,
     userLat,
     userLon,
     simProgress,
@@ -246,9 +309,18 @@ export function BandarAbbasCityRouter({
       ? speedOverrideKmh
       : isDrivingSim
         ? vehicleState.simSpeedKmh
-        : gpsActive
+        : gpsActive && hasRealGpsFix
           ? liveSpeedKmh
           : 0;
+
+  const effectiveSpeedSource: SpeedSource =
+    speedOverrideKmh !== null
+      ? 'manual'
+      : isDrivingSim
+        ? 'demo'
+        : gpsActive && hasRealGpsFix
+          ? liveSpeedSource
+          : 'none';
 
   const activeRoadLimitKmh = vehicleState.activeSegment?.edge.speedLimitKmh ?? 60;
   const activeRoadClass = vehicleState.activeSegment?.edge.roadClass ?? 'boulevard';
@@ -278,6 +350,76 @@ export function BandarAbbasCityRouter({
     [vehicleState.lat, vehicleState.lon, cityCameras]
   );
 
+  // Off-route detection & automatic rerouting in real GPS navigation
+  const offRouteEval = useMemo(() => {
+    if (!gpsActive || !hasRealGpsFix || isDrivingSim || !userInsideCity || !routePlan?.segments.length) {
+      return { offRoute: false, minDistanceMeters: 0 };
+    }
+    return detectOffRoute(userLat, userLon, routePlan.segments, 650);
+  }, [gpsActive, hasRealGpsFix, isDrivingSim, userInsideCity, routePlan, userLat, userLon]);
+
+  const lastRerouteAtRef = useRef<number>(0);
+
+  const handleRerouteFromCurrent = () => {
+    if (!userInsideCity) return;
+    setOriginId(snappedUser.node.id);
+    lastSpokenSegRef.current = null;
+    lastRerouteAtRef.current = Date.now();
+    const msg = `مسیر جدید از نزدیک‌ترین معبر به موقعیت فعلی (${snappedUser.node.shortLabelFa}) محاسبه شد.`;
+    setVoiceStatusFa(msg);
+    if (voiceEnabled) {
+      void speakPersianFluently(msg, { style: 'navigation', language: 'fa-IR' });
+    }
+  };
+
+  useEffect(() => {
+    if (!isRealNavActive || !offRouteEval.offRoute || !userInsideCity) return;
+    if (snappedUser.node.id === originId) return;
+    const now = Date.now();
+    if (now - lastRerouteAtRef.current < 15000) return;
+    lastRerouteAtRef.current = now;
+    setOriginId(snappedUser.node.id);
+    lastSpokenSegRef.current = null;
+    const msg = `خروج از مسیر تشخیص داده شد. مسیر جدید از ${snappedUser.node.shortLabelFa} محاسبه شد.`;
+    setVoiceStatusFa(msg);
+    if (voiceEnabled) {
+      void speakPersianFluently(msg, { style: 'navigation', language: 'fa-IR' });
+    }
+  }, [isRealNavActive, offRouteEval.offRoute, userInsideCity, snappedUser.node.id, snappedUser.node.shortLabelFa, originId, voiceEnabled]);
+
+  // Publish live snapshot to fullscreen Drive Mode HUD
+  useEffect(() => {
+    if (!onHudSnapshot) return;
+    onHudSnapshot({
+      destinationLabel: routePlan?.destination.nameFa ?? 'بندرعباس',
+      nextInstructionFa:
+        vehicleState.activeSegment?.instructionFa ??
+        'مسیر را روی نقشه انتخاب یا ناوبری واقعی را شروع کنید.',
+      remainingKm: vehicleState.remainingKm,
+      remainingMin: vehicleState.remainingMin,
+      speedLimitKmh: activeRoadLimitKmh,
+      speedKmh: effectiveSpeedKmh,
+      speedSource: effectiveSpeedSource,
+      nearestCameraName: nearestCityCamera?.camera.nameFa ?? null,
+      nearestCameraDistanceM: nearestCityCamera?.distanceM ?? null,
+      offRouteDistanceM: offRouteEval.offRoute ? offRouteEval.minDistanceMeters : null,
+      onReroute: handleRerouteFromCurrent,
+    });
+  }, [
+    onHudSnapshot,
+    routePlan?.destination.nameFa,
+    vehicleState.activeSegment?.instructionFa,
+    vehicleState.remainingKm,
+    vehicleState.remainingMin,
+    activeRoadLimitKmh,
+    effectiveSpeedKmh,
+    effectiveSpeedSource,
+    nearestCityCamera?.camera.nameFa,
+    nearestCityCamera?.distanceM,
+    offRouteEval.offRoute,
+    offRouteEval.minDistanceMeters,
+  ]);
+
   // Smooth drive simulation timer
   useEffect(() => {
     if (!isDrivingSim) return;
@@ -300,9 +442,10 @@ export function BandarAbbasCityRouter({
     return () => window.clearInterval(timer);
   }, [isDrivingSim, effectiveSpeedKmh, voiceEnabled, routePlan]);
 
-  // Announce entering new segment (especially alleys) during simulation
+  // Announce entering new segment during real GPS navigation or explicit demo simulation
   useEffect(() => {
-    if (!isDrivingSim || !voiceEnabled || !vehicleState.activeSegment) return;
+    if ((!isRealNavActive && !isDrivingSim) || !voiceEnabled || !vehicleState.activeSegment) return;
+    if (isRealNavActive && !hasRealGpsFix) return;
     const segId = vehicleState.activeSegment.edge.id;
     if (lastSpokenSegRef.current === segId) return;
     lastSpokenSegRef.current = segId;
@@ -312,7 +455,7 @@ export function BandarAbbasCityRouter({
         : vehicleState.activeSegment.instructionFa;
     setVoiceStatusFa(msg);
     void speakPersianFluently(msg, { style: 'navigation', language: 'fa-IR' });
-  }, [isDrivingSim, voiceEnabled, vehicleState.activeSegment]);
+  }, [isRealNavActive, isDrivingSim, hasRealGpsFix, voiceEnabled, vehicleState.activeSegment]);
 
   // Voice & chime alerts for cruise overspeed or speed limit violation
   useEffect(() => {
@@ -386,21 +529,42 @@ export function BandarAbbasCityRouter({
 
   const handleStartDrive = () => {
     lastSpokenSegRef.current = null;
+    setIsDrivingSim(false);
+    setSpeedOverrideKmh(null);
     setSimProgress(0);
-    setIsDrivingSim(true);
-    if (voiceEnabled && routePlan && routePlan.segments.length > 0) {
-      const msg = `مسیریابی درون‌شهری بندرعباس از ${routePlan.origin.shortLabelFa} به ${routePlan.destination.shortLabelFa} آغاز شد. مسافت ${routePlan.totalDistanceKm.toFixed(1)} کیلومتر، زمان تقریبی ${routePlan.totalDurationMin} دقیقه.`;
-      setVoiceStatusFa(msg);
+    setIsRealNavActive(true);
+    if (!gpsActive) {
+      onToggleGps();
+    }
+    if (hasRealGpsFix && userInsideCity) {
+      setOriginId(snappedUser.node.id);
+    }
+    const msg =
+      hasRealGpsFix && userInsideCity
+        ? `ناوبری واقعی با GPS از ${snappedUser.node.shortLabelFa} آغاز شد؛ موقعیت و سرعت خودرو صرفاً از سنسور واقعی دریافت می‌شود.`
+        : 'ناوبری واقعی با GPS فعال شد. در انتظار دریافت اولین سیگنال واقعی موقعیت و سرعت خودرو...';
+    setVoiceStatusFa(msg);
+    if (voiceEnabled) {
       void speakPersianFluently(msg, { style: 'navigation', language: 'fa-IR' });
     }
   };
 
+  const handleStartDemoSim = () => {
+    lastSpokenSegRef.current = null;
+    setIsRealNavActive(false);
+    setSimProgress(0);
+    setIsDrivingSim(true);
+    const msg = 'حالت شبیه‌سازی آزمایشی فعال شد؛ موقعیت و سرعت نمایشی واقعی نیستند.';
+    setVoiceStatusFa(msg);
+  };
+
   const handleStopDrive = () => {
+    setIsRealNavActive(false);
     setIsDrivingSim(false);
     setSimProgress(0);
     lastSpokenSegRef.current = null;
     stopPersianSpeech();
-    setVoiceStatusFa('پایش و حرکت شبیه‌سازی‌شده متوقف شد.');
+    setVoiceStatusFa('مسیریابی متوقف شد.');
   };
 
   const handleNodeClick = (node: BandarAbbasNode) => {
@@ -629,7 +793,12 @@ export function BandarAbbasCityRouter({
                 <div className="rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-100 dark:border-slate-700 p-2">
                   <div className="text-[10px] text-slate-500 dark:text-slate-400">زمان</div>
                   <div className="text-xs font-extrabold text-slate-900 dark:text-white tabular-nums mt-0.5">
-                    {toPersianDigits(isDrivingSim ? vehicleState.remainingMin : routePlan.totalDurationMin)} دق
+                    {toPersianDigits(
+                      isDrivingSim || (gpsActive && hasRealGpsFix)
+                        ? vehicleState.remainingMin
+                        : routePlan.totalDurationMin
+                    )}{' '}
+                    دق
                   </div>
                 </div>
                 <div className="rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-100 dark:border-slate-700 p-2">
@@ -649,16 +818,39 @@ export function BandarAbbasCityRouter({
               </div>
             )}
 
-            {/* Start / Pause / Stop Controls */}
+            {/* Off-Route Alert Banner (Real GPS) */}
+            {offRouteEval.offRoute && (
+              <div className="rounded-xl border border-rose-300 dark:border-rose-700 bg-rose-50 dark:bg-rose-950/60 px-3 py-2 text-[11px] font-bold text-rose-900 dark:text-rose-200 flex items-center justify-between gap-2">
+                <span>
+                  خروج از مسیر ({toPersianDigits(offRouteEval.minDistanceMeters)} متر انحراف)
+                </span>
+                <button
+                  type="button"
+                  onClick={handleRerouteFromCurrent}
+                  className="rounded-lg bg-rose-600 hover:bg-rose-700 text-white px-2.5 py-1 text-[10px] font-bold cursor-pointer shrink-0"
+                >
+                  بازمحاسبه مسیر
+                </button>
+              </div>
+            )}
+
+            {/* Demo / Override Warning Banner */}
+            {(isDrivingSim || speedOverrideKmh !== null) && (
+              <div className="rounded-xl border border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-amber-950/50 px-3 py-2 text-[11px] font-bold text-amber-900 dark:text-amber-200">
+                حالت شبیه‌سازی آزمایشی فعال است — موقعیت و سرعت نمایشی واقعی نیستند.
+              </div>
+            )}
+
+            {/* Start Real GPS / Demo Simulation / Stop Controls */}
             <div className="flex items-center gap-2 pt-1">
-              {!isDrivingSim ? (
+              {!isRealNavActive && !isDrivingSim ? (
                 <button
                   type="button"
                   onClick={handleStartDrive}
                   className="flex-1 inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-teal-700 hover:bg-teal-800 text-white text-xs font-bold transition cursor-pointer"
                 >
-                  <Play className="w-4 h-4 fill-current" />
-                  شروع ناوبری و پایش خودرو
+                  <LocateFixed className="w-4 h-4" />
+                  ناوبری واقعی با GPS
                 </button>
               ) : (
                 <button
@@ -667,16 +859,21 @@ export function BandarAbbasCityRouter({
                   className="flex-1 inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold transition cursor-pointer"
                 >
                   <Square className="w-4 h-4 fill-current" />
-                  توقف
+                  {isDrivingSim ? 'توقف دمو' : 'توقف ناوبری واقعی'}
                 </button>
               )}
               <button
                 type="button"
-                onClick={() => setIsDrivingSim((p) => !p)}
-                title={isDrivingSim ? 'مکث' : 'ادامه'}
-                className="p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 cursor-pointer"
+                onClick={() => (isDrivingSim ? setIsDrivingSim(false) : handleStartDemoSim())}
+                title="شبیه‌سازی آزمایشی مسیر (بدون موقعیت واقعی خودرو)"
+                className={`inline-flex items-center gap-1 px-2.5 py-2.5 rounded-xl border text-[11px] font-bold cursor-pointer ${
+                  isDrivingSim
+                    ? 'border-amber-400 bg-amber-100 dark:bg-amber-900/50 text-amber-900 dark:text-amber-200'
+                    : 'border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700'
+                }`}
               >
-                {isDrivingSim ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4" />}
+                {isDrivingSim ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
+                دمو
               </button>
               <button
                 type="button"
@@ -729,7 +926,20 @@ export function BandarAbbasCityRouter({
                   {toPersianDigits(effectiveSpeedKmh)}
                   <span className="text-xs font-semibold text-slate-300 mr-1">کم/س</span>
                 </div>
-                <div className="text-[11px] text-slate-300 mt-0.5 flex items-center gap-1.5">
+                <div className="mt-1">
+                  <span
+                    className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                      effectiveSpeedSource === 'gps_sensor' || effectiveSpeedSource === 'gps_computed'
+                        ? 'bg-emerald-900/70 text-emerald-200 border border-emerald-600/50'
+                        : effectiveSpeedSource === 'demo' || effectiveSpeedSource === 'manual'
+                          ? 'bg-amber-900/70 text-amber-200 border border-amber-500/50'
+                          : 'bg-slate-700 text-slate-200'
+                    }`}
+                  >
+                    {speedSourceLabelFa(effectiveSpeedSource)}
+                  </span>
+                </div>
+                <div className="text-[11px] text-slate-300 mt-1 flex items-center gap-1.5">
                   <Car className="w-3.5 h-3.5 text-teal-400" />
                   <span>{cruiseEval.recommendedGearFa}</span>
                 </div>
@@ -818,17 +1028,17 @@ export function BandarAbbasCityRouter({
             {/* Manual Speed Test Slider */}
             <div className="pt-2 border-t border-slate-800 space-y-1">
               <div className="flex items-center justify-between text-[11px] text-slate-400">
-                <span>تست دستی سرعت خودرو (آزمایش هشدار کروز):</span>
+                <span>تست دستی هشدار (آزمایشی — سرعت واقعی نیست):</span>
                 {speedOverrideKmh !== null ? (
                   <button
                     type="button"
                     onClick={() => setSpeedOverrideKmh(null)}
                     className="text-teal-300 font-bold hover:underline cursor-pointer"
                   >
-                    بازگشت به خودکار
+                    بازگشت به GPS واقعی
                   </button>
                 ) : (
-                  <span>خودکار</span>
+                  <span>GPS واقعی</span>
                 )}
               </div>
               <input
@@ -1078,10 +1288,19 @@ export function BandarAbbasCityRouter({
                   );
                 })}
 
-                {/* Moving Vehicle Marker */}
+                {/* Vehicle Marker (Emerald = Real GPS, Amber = Demo Simulation) */}
                 <g transform={`translate(${vehicleSvg.x}, ${vehicleSvg.y})`}>
-                  <circle r="13" fill="#0d9488" opacity="0.26" />
-                  <circle r="7.5" fill="#0f766e" stroke="#ffffff" strokeWidth="2.5" />
+                  <circle
+                    r={gpsActive && hasRealGpsFix && !isDrivingSim ? 18 : 13}
+                    fill={isDrivingSim ? '#f59e0b' : gpsActive && hasRealGpsFix ? '#10b981' : '#0d9488'}
+                    opacity="0.26"
+                  />
+                  <circle
+                    r="7.5"
+                    fill={isDrivingSim ? '#d97706' : gpsActive && hasRealGpsFix ? '#059669' : '#0f766e'}
+                    stroke="#ffffff"
+                    strokeWidth="2.5"
+                  />
                   <circle r="2.5" fill="#fef08a" />
                 </g>
               </svg>
@@ -1143,7 +1362,9 @@ export function BandarAbbasCityRouter({
 
               <div className="space-y-2 max-h-[300px] overflow-y-auto pl-1">
                 {routePlan.segments.map((seg, idx) => {
-                  const isActive = isDrivingSim && idx === vehicleState.activeSegIdx;
+                  const isActive =
+                    (isDrivingSim || (isRealNavActive && hasRealGpsFix)) &&
+                    idx === vehicleState.activeSegIdx;
                   const meta = TRAFFIC_FLOW_META[seg.flow];
                   return (
                     <div

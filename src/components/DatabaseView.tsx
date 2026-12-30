@@ -57,6 +57,7 @@ interface PostgresDiagnosticsDto {
   indexCount: number;
   indexes: string[];
   bandarLengehPoiCount: number;
+  bandarAbbasPoiCount: number;
   lastError: string | null;
 }
 
@@ -69,17 +70,36 @@ interface BandarLengehSummaryDto {
   lastUpdatedAt: string;
 }
 
+interface BandarAbbasDirectorySummaryDto {
+  totalEntries: number;
+  hospitalsCount: number;
+  clinicsCount: number;
+  doctorsCount: number;
+  pharmaciesCount: number;
+  dentalCount: number;
+  medicalBuildingsCount: number;
+  storesCount: number;
+  bazaarsCount: number;
+  hotelsCount: number;
+  restaurantsCount: number;
+  businessesCount: number;
+  lastUpdatedAt: string;
+}
+
 interface DatabaseStatusResponse {
   ok: boolean;
   checkedAt: string;
   sqlite: SqliteDiagnosticsDto;
   postgres: PostgresDiagnosticsDto;
   bandarLengehSummary: BandarLengehSummaryDto;
+  bandarAbbasSummary?: BandarLengehSummaryDto;
+  bandarAbbasDirectorySummary?: BandarAbbasDirectorySummaryDto;
 }
 
 interface SyncOptimizeResponse extends DatabaseStatusResponse {
   optimizedAt: string;
   insertedBandarLengehPois: number;
+  insertedBandarAbbasPois?: number;
   createdPostgresIndexes: number;
 }
 
@@ -261,6 +281,8 @@ export function DatabaseView() {
         sqlite: payload.sqlite!,
         postgres: payload.postgres!,
         bandarLengehSummary: payload.bandarLengehSummary!,
+        bandarAbbasSummary: payload.bandarAbbasSummary,
+        bandarAbbasDirectorySummary: payload.bandarAbbasDirectorySummary,
       });
 
       void loadFirestoreStats();
@@ -270,9 +292,16 @@ export function DatabaseView() {
         parts.push(`${payload.createdPostgresIndexes} ایندکس جدید ساخته شد`);
       }
       if ((payload.insertedBandarLengehPois ?? 0) > 0) {
-        parts.push(`${payload.insertedBandarLengehPois} نقطه ترافیکی/تاریخی بندرلنگه همگام شد`);
-      } else {
-        parts.push('تمام رکوردهای بندرلنگه از قبل هماهنگ بودند');
+        parts.push(`${payload.insertedBandarLengehPois} نقطه بندرلنگه همگام شد`);
+      }
+      if ((payload.insertedBandarAbbasPois ?? 0) > 0) {
+        parts.push(`${payload.insertedBandarAbbasPois} نقطه بندرعباس همگام شد`);
+      }
+      if (
+        (payload.insertedBandarLengehPois ?? 0) === 0 &&
+        (payload.insertedBandarAbbasPois ?? 0) === 0
+      ) {
+        parts.push('تمام رکوردهای بندرلنگه و بندرعباس از قبل هماهنگ بودند');
       }
       setNotice({ type: 'success', text: `${parts.join(' — ')}.` });
     } catch (error) {
@@ -289,6 +318,8 @@ export function DatabaseView() {
   const sqlite = status?.sqlite;
   const postgres = status?.postgres;
   const bl = status?.bandarLengehSummary;
+  const ba = status?.bandarAbbasSummary;
+  const baDir = status?.bandarAbbasDirectorySummary;
 
   return (
     <div className="space-y-6" dir="rtl">
@@ -300,10 +331,10 @@ export function DatabaseView() {
             هماهنگی و بهینه‌سازی سه‌لایه پایگاه داده
           </div>
           <h2 className="text-xl font-bold text-slate-900">
-            مدیریت زنده SQLite، PostgreSQL و فضای ابری همراه با لایحه ترافیکی بندرلنگه
+            مدیریت زنده SQLite، PostgreSQL و فضای ابری (بندرعباس و بندرلنگه)
           </h2>
           <p className="text-xs sm:text-sm text-slate-600">
-            نمایش آمار واقعی جداول، وضعیت ایندکس‌ها، یکپارچگی داده‌ها و همگام‌سازی امن رکوردهای شهری و ترافیکی.
+            نمایش آمار واقعی جداول، دایرکتوری کامل شهرستان بندرعباس (پزشکان، بیمارستان‌ها، فروشگاه‌ها و کسب‌وکارها) و لایحه‌های ترافیکی دو شهرستان.
           </p>
         </div>
 
@@ -397,7 +428,8 @@ export function DatabaseView() {
             </span>
             {postgres?.connected && (
               <span className="text-indigo-700 font-semibold tabular-nums">
-                {postgres.bandarLengehPoiCount.toLocaleString('fa-IR')} نقطه بندرلنگه
+                {postgres.bandarLengehPoiCount.toLocaleString('fa-IR')} لنگه •{' '}
+                {postgres.bandarAbbasPoiCount.toLocaleString('fa-IR')} بندرعباس
               </span>
             )}
           </div>
@@ -405,16 +437,20 @@ export function DatabaseView() {
 
         <div className="bg-white border border-slate-200 rounded-2xl p-4 space-y-2">
           <div className="flex items-center justify-between text-xs text-slate-500">
-            <span className="font-semibold">لایحه ترافیکی بندرلنگه</span>
+            <span className="font-semibold">دایرکتوری و لایحه بندرعباس / بندرلنگه</span>
             <Layers className="w-4 h-4 text-amber-700" />
           </div>
           <div className="text-2xl font-bold text-slate-900 tabular-nums">
-            {bl ? `${bl.corridorCount.toLocaleString('fa-IR')} محور` : '—'}
+            {baDir ? `${baDir.totalEntries.toLocaleString('fa-IR')} رکورد` : bl ? `${bl.corridorCount.toLocaleString('fa-IR')} محور` : '—'}
           </div>
-          <div className="text-[11px] text-slate-600 flex items-center justify-between">
-            <span className="tabular-nums">{bl ? `${bl.articleCount.toLocaleString('fa-IR')} ماده اجرایی` : '—'}</span>
+          <div className="text-[11px] text-slate-600 flex items-center justify-between gap-2">
+            <span className="tabular-nums">
+              {baDir
+                ? `${(baDir.hospitalsCount + baDir.clinicsCount).toLocaleString('fa-IR')} درمانی • ${baDir.doctorsCount.toLocaleString('fa-IR')} پزشک`
+                : '—'}
+            </span>
             <span className="tabular-nums text-amber-700 font-semibold">
-              {bl ? `${bl.cameraCount.toLocaleString('fa-IR')} دوربین` : ''}
+              {ba && bl ? `${(ba.corridorCount + bl.corridorCount).toLocaleString('fa-IR')} محور` : ''}
             </span>
           </div>
         </div>
@@ -626,11 +662,30 @@ export function DatabaseView() {
               </div>
             </div>
 
-            {bl && (
-              <div className="bg-teal-50/70 border border-teal-200 rounded-xl p-3 text-[11px] text-teal-900 leading-relaxed tabular-nums">
-                مجموع طول کریدورهای ترافیکی ثبت‌شده بندرلنگه در SQLite برابر با{' '}
-                <strong>{bl.totalLengthKm.toLocaleString('fa-IR')} کیلومتر</strong> است و{' '}
-                <strong>{bl.restrictedCount.toLocaleString('fa-IR')} محور</strong> دارای محدودیت ترافیکی کنترل‌شده است.
+            {(bl || ba || baDir) && (
+              <div className="bg-teal-50/70 border border-teal-200 rounded-xl p-3 text-[11px] text-teal-900 leading-relaxed tabular-nums space-y-1">
+                {baDir && (
+                  <div>
+                    دایرکتوری شهرستان <strong>بندرعباس</strong>:{' '}
+                    <strong>{baDir.hospitalsCount.toLocaleString('fa-IR')} بیمارستان</strong>،{' '}
+                    <strong>{baDir.clinicsCount.toLocaleString('fa-IR')} درمانگاه</strong>،{' '}
+                    <strong>{baDir.doctorsCount.toLocaleString('fa-IR')} پزشک متخصص</strong>،{' '}
+                    <strong>{baDir.pharmaciesCount.toLocaleString('fa-IR')} داروخانه شبانه‌روزی</strong>،{' '}
+                    <strong>{(baDir.storesCount + baDir.bazaarsCount).toLocaleString('fa-IR')} فروشگاه و بازار</strong>،{' '}
+                    <strong>{baDir.hotelsCount.toLocaleString('fa-IR')} هتل</strong> و{' '}
+                    <strong>{(baDir.restaurantsCount + baDir.businessesCount).toLocaleString('fa-IR')} رستوران و کسب‌وکار</strong>.
+                  </div>
+                )}
+                {ba && (
+                  <div>
+                    ترافیک <strong>بندرعباس</strong>: {ba.corridorCount.toLocaleString('fa-IR')} محور ({ba.totalLengthKm.toLocaleString('fa-IR')} کیلومتر)، {ba.articleCount.toLocaleString('fa-IR')} ماده و {ba.cameraCount.toLocaleString('fa-IR')} دوربین.
+                  </div>
+                )}
+                {bl && (
+                  <div>
+                    ترافیک <strong>بندرلنگه</strong>: {bl.corridorCount.toLocaleString('fa-IR')} محور ({bl.totalLengthKm.toLocaleString('fa-IR')} کیلومتر)، {bl.articleCount.toLocaleString('fa-IR')} ماده و {bl.restrictedCount.toLocaleString('fa-IR')} محور کنترل‌شده.
+                  </div>
+                )}
               </div>
             )}
           </div>

@@ -7,6 +7,7 @@ import { and, eq, inArray, sql } from 'drizzle-orm';
 import { createPool, db } from './index.ts';
 import { geoRecords } from './schema.ts';
 import { BANDAR_LENGEH_SEED_POIS } from '../data/bandarLengehTrafficPlan.ts';
+import { BANDAR_ABBAS_SEED_POIS } from '../data/bandarAbbasTrafficPlan.ts';
 
 export interface PostgresDiagnostics {
   connected: boolean;
@@ -16,6 +17,7 @@ export interface PostgresDiagnostics {
   indexCount: number;
   indexes: string[];
   bandarLengehPoiCount: number;
+  bandarAbbasPoiCount: number;
   lastError: string | null;
 }
 
@@ -35,6 +37,7 @@ export async function getPostgresDiagnostics(): Promise<PostgresDiagnostics> {
       indexCount: 0,
       indexes: [],
       bandarLengehPoiCount: 0,
+      bandarAbbasPoiCount: 0,
       lastError: null,
     };
   }
@@ -53,6 +56,10 @@ export async function getPostgresDiagnostics(): Promise<PostgresDiagnostics> {
     const blCntRes = await pool.query<{ cnt: number }>(
       'SELECT COUNT(*)::int AS cnt FROM geo_records WHERE city = $1',
       ['بندر لنگه']
+    );
+    const baCntRes = await pool.query<{ cnt: number }>(
+      'SELECT COUNT(*)::int AS cnt FROM geo_records WHERE city = $1',
+      ['بندرعباس']
     );
     const idxRes = await pool.query<{ indexname: string }>(
       "SELECT indexname FROM pg_indexes WHERE schemaname = 'public' ORDER BY indexname"
@@ -86,6 +93,7 @@ export async function getPostgresDiagnostics(): Promise<PostgresDiagnostics> {
       indexCount: indexes.length,
       indexes,
       bandarLengehPoiCount: blCntRes.rows[0]?.cnt ?? 0,
+      bandarAbbasPoiCount: baCntRes.rows[0]?.cnt ?? 0,
       lastError: null,
     };
   } catch (error) {
@@ -97,6 +105,7 @@ export async function getPostgresDiagnostics(): Promise<PostgresDiagnostics> {
       indexCount: 0,
       indexes: [],
       bandarLengehPoiCount: 0,
+      bandarAbbasPoiCount: 0,
       lastError: error instanceof Error ? 'ارتباط موقتاً با PostgreSQL برقرار نشد.' : null,
     };
   }
@@ -111,12 +120,14 @@ export async function getPostgresDiagnostics(): Promise<PostgresDiagnostics> {
 export async function optimizeAndSyncPostgres(userId?: number): Promise<{
   diagnostics: PostgresDiagnostics;
   insertedBandarLengehPois: number;
+  insertedBandarAbbasPois: number;
   createdIndexes: number;
 }> {
   if (!process.env.SQL_HOST || !process.env.SQL_DB_NAME) {
     return {
       diagnostics: await getPostgresDiagnostics(),
       insertedBandarLengehPois: 0,
+      insertedBandarAbbasPois: 0,
       createdIndexes: 0,
     };
   }
@@ -155,6 +166,7 @@ export async function optimizeAndSyncPostgres(userId?: number): Promise<{
   );
 
   let insertedBandarLengehPois = 0;
+  let insertedBandarAbbasPois = 0;
   if (typeof userId === 'number' && Number.isInteger(userId) && userId > 0) {
     const sourceIds = BANDAR_LENGEH_SEED_POIS.map((p) => p.sourceId);
     const existingRows = await db
@@ -183,6 +195,34 @@ export async function optimizeAndSyncPostgres(userId?: number): Promise<{
       );
       insertedBandarLengehPois = missing.length;
     }
+
+    const baSourceIds = BANDAR_ABBAS_SEED_POIS.map((p) => p.sourceId);
+    const existingBaRows = await db
+      .select({ sourceId: geoRecords.sourceId })
+      .from(geoRecords)
+      .where(and(eq(geoRecords.userId, userId), inArray(geoRecords.sourceId, baSourceIds)));
+
+    const existingBaSet = new Set(existingBaRows.map((r) => r.sourceId));
+    const missingBa = BANDAR_ABBAS_SEED_POIS.filter((p) => !existingBaSet.has(p.sourceId));
+
+    if (missingBa.length > 0) {
+      await db.insert(geoRecords).values(
+        missingBa.map((item) => ({
+          userId,
+          tableName: item.tableName,
+          sourceId: item.sourceId,
+          name: item.name,
+          address: item.address,
+          description: item.description,
+          lat: item.lat,
+          lon: item.lon,
+          city: item.city,
+          status: item.status,
+          mapsUri: item.mapsUri,
+        }))
+      );
+      insertedBandarAbbasPois = missingBa.length;
+    }
   }
 
   try {
@@ -200,6 +240,7 @@ export async function optimizeAndSyncPostgres(userId?: number): Promise<{
   return {
     diagnostics: await getPostgresDiagnostics(),
     insertedBandarLengehPois,
+    insertedBandarAbbasPois,
     createdIndexes,
   };
 }

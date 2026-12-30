@@ -404,6 +404,86 @@
     will-change: transform, opacity;
   }
 
+  @keyframes hdp-fade-rise {
+    from {
+      opacity: 0;
+      transform: translate3d(0, 14px, 0);
+    }
+    to {
+      opacity: 1;
+      transform: translate3d(0, 0, 0);
+    }
+  }
+
+  .hdp-card-reveal {
+    animation: hdp-fade-rise 0.55s cubic-bezier(0.22, 1, 0.36, 1) both;
+    will-change: transform, opacity;
+  }
+
+  .hdp-delay-1 { animation-delay: 50ms; }
+  .hdp-delay-2 { animation-delay: 100ms; }
+  .hdp-delay-3 { animation-delay: 150ms; }
+  .hdp-delay-4 { animation-delay: 200ms; }
+  .hdp-delay-5 { animation-delay: 250ms; }
+  .hdp-delay-6 { animation-delay: 300ms; }
+
+  .hdp-card-lift {
+    position: relative;
+    overflow: hidden;
+    transition:
+      transform 280ms cubic-bezier(0.22, 1, 0.36, 1),
+      box-shadow 280ms cubic-bezier(0.22, 1, 0.36, 1),
+      border-color 240ms ease,
+      background-color 240ms ease;
+    will-change: transform;
+  }
+
+  .hdp-card-lift:hover {
+    transform: translate3d(0, -4px, 0);
+    box-shadow: 0 14px 28px -12px rgba(13, 148, 136, 0.22), 0 4px 10px -4px rgba(15, 23, 42, 0.08);
+  }
+
+  .hdp-card-lift:active {
+    transform: translate3d(0, -1px, 0);
+  }
+
+  .hdp-icon-nudge {
+    transition: transform 280ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .group:hover .hdp-icon-nudge,
+  .hdp-card-lift:hover .hdp-icon-nudge {
+    transform: scale(1.1) rotate(-4deg);
+  }
+
+  .hdp-sheen-layer {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background: linear-gradient(
+      115deg,
+      transparent 20%,
+      rgba(255, 255, 255, 0.32) 48%,
+      transparent 72%
+    );
+    transform: translateX(130%) skewX(-22deg);
+    opacity: 0;
+  }
+
+  .hdp-card-lift:hover .hdp-sheen-layer {
+    opacity: 1;
+    animation: hdp-sheen-slide 0.85s cubic-bezier(0.22, 1, 0.36, 1) 1;
+  }
+
+  .dark .hdp-sheen-layer {
+    background: linear-gradient(
+      115deg,
+      transparent 20%,
+      rgba(94, 234, 212, 0.14) 48%,
+      transparent 72%
+    );
+  }
+
   @media (prefers-reduced-motion: reduce) {
     .animate-sonar-ring,
     .animate-sonar-ring-delayed,
@@ -417,8 +497,16 @@
     .animate-calendar-progress,
     .animate-soft-float,
     .animate-dot-glow,
+    .hdp-card-reveal,
+    .hdp-card-lift:hover .hdp-sheen-layer,
     .group:hover .group-hover-sheen {
       animation: none !important;
+    }
+
+    .hdp-card-lift,
+    .hdp-icon-nudge {
+      transition: none !important;
+      transform: none !important;
     }
   }
 }
