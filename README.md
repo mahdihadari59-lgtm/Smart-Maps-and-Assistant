@@ -197,11 +197,13 @@ bun run clean
 ```bash
 python3 -m venv .venv
 .venv/bin/python -m pip install -r local_knowledge/requirements.txt
-npm install
+npm install --no-package-lock
 npm run dev:local
 ```
 
-پس از اجرا، رابط در `http://localhost:3000` و مستندات تعاملی APIها در `http://localhost:8000/docs` و `http://localhost:8001/docs` در دسترس‌اند. فرمان `npm run dev:local` هر سه سرویس را اجرا می‌کند و با توقف آن، فرایندهای زیرمجموعه را هم می‌بندد. نیازمندی‌های Python در `.venv/` نصب می‌شوند و فایل‌های محیط مجازی/کش Python وارد Git نمی‌شوند. اگر بسته‌های Python نصب نشده باشند، اسکریپت راه‌اندازی فرمان نصب را نمایش می‌دهد.
+مخزن `bun.lock` دارد و فایل `package-lock.json` ندارد. اگر Bun نصب است، نصب تکرارپذیر وابستگی‌های Node را با `bun install --frozen-lockfile` انجام دهید؛ دستور `npm install --no-package-lock` جایگزین npm است و فایل lock جدیدی در مخزن نمی‌سازد. اگر وابستگی‌های Node ناقص باشند، پیش از اجرای سرویس‌ها دوباره نصبشان کنید تا بسته‌هایی مثل `vite-plugin-pwa` هم حاضر باشند.
+
+پس از اجرا، رابط در `http://localhost:3000` و مستندات تعاملی APIها در `http://localhost:8000/docs` و `http://localhost:8001/docs` در دسترس‌اند. فرمان `npm run dev:local` هر سه سرویس را اجرا می‌کند و با `Ctrl+C` فرایندهای زیرمجموعه را هم می‌بندد. نیازمندی‌های Python در `.venv/` نصب می‌شوند و فایل‌های محیط مجازی/کش Python وارد Git نمی‌شوند. اگر بسته‌های Python نصب نشده باشند، اسکریپت راه‌اندازی فرمان نصب را نمایش می‌دهد.
 
 ### اجرای ساده در Termux
 
@@ -231,6 +233,16 @@ curl http://localhost:3000/api/health
 curl http://localhost:8000/api/health
 curl http://localhost:8001/api/health
 ```
+
+برای بررسی یک پرسش سرتاسری از Express تا API دانش و گراف:
+
+```bash
+curl -X POST http://localhost:3000/api/local-knowledge/answer \
+  -H 'Content-Type: application/json' \
+  -d '{"query":"بندرعباس"}'
+```
+
+پاسخ موفق شامل `mode: "offline"`، `answer` و `evidence` است. این آزمون به کلید Gemini نیاز ندارد.
 
 آزمون بازیابی گراف:
 
