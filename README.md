@@ -1,6 +1,6 @@
 # پلتفرم هوشمند هرمزگان (HDP)
 
-سامانه هوشمند هرمزگان (HDP) یک پلتفرم فارسی برای نقشه و داده‌های مکانی، مسیریابی زنده، ترافیک، گردشگری، فرهنگ محلی و دستیار صوتی است. ساختار فعلی شامل رابط React، سرور Node.js/Express، پایگاه‌های PostgreSQL و Firebase و ابزارهای دانش محلی با SQLite و FastAPI است.
+سامانه هوشمند هرمزگان (HDP) یک پلتفرم فارسی برای نقشه و داده‌های مکانی، مسیریابی زنده، ترافیک، گردشگری، فرهنگ محلی و دستیار صوتی است. ساختار فعلی شامل رابط React، سرور Node.js/Express، پایگاه‌های PostgreSQL و Firebase و ابزارهای دانش محلی با SQLite و FastAPI است؛ ناوبری سراسری، ابزارهای رانندگی/حمل‌ونقل، تم تاریک و ابزارهای اختیاری SEO و تحلیل وب نیز در رابط فراهم شده‌اند.
 
 [![Node.js](https://img.shields.io/badge/Node.js-22.12%2B-339933?logo=nodedotjs&logoColor=white)](https://nodejs.org/)
 [![React](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=black)](https://react.dev/)
@@ -36,6 +36,9 @@
 
 - داشبورد، نقشه، جست‌وجو و مدیریت نقاط مکانی (POI)، بازارها و مدارس.
 - نقشه هرمزگان با لایه‌های مکانی، Mapbox، مسیر GPS زنده، اطلاعات ترافیک و نقاط حادثه‌خیز.
+- پوشش‌های ترافیک بندرعباس و بندرلنگه، دوربین‌های سرعت و هشدار صوتی راننده، ثبت سفر و گزارش حادثه.
+- جست‌وجوی سراسری و ناوبری workspace، فهرست کسب‌وکارها و محله‌ها، هواشناسی زنده و ابزارهای ایمنی رانندگی.
+- ابزارهای داده‌محور تعرفه بنادر، عوارض جاده‌ای، ظرفیت جزایر و نگهداری خودرو.
 - ثبت گزارش‌های ترافیکی و صوتی و همگام‌سازی بلادرنگ آن‌ها با Firebase Firestore و قواعد امنیتی.
 - محتوای گردشگری، راهنمای مجازی و پانورامای ۳۶۰ درجه، تقویم رویدادهای فرهنگی و دانش ۱۳ شهرستان.
 - واژه‌نامه و ابزار یادگیری گویش بندری، میان‌برهای صوتی راننده و تبدیل متن فارسی به گفتار.
@@ -45,6 +48,7 @@
 - پیشنهاد مسیر بر پایه داده‌های مکانی، فیلترهای شهر/نوع مکان و محاسبه مسیر محلی.
 - دستیار گفت‌وگو، پرسش مکانی، تبدیل گفتار به متن، گفت‌وگوی زنده و TTS از Gemini/ElevenLabs یا موتور مرورگر.
 - وب‌اپ قابل نصب (PWA) و پیکربندی‌های Android TWA/Capacitor.
+- تم روشن/تاریک پایدار در مرورگر؛ ادغام اختیاری Google Analytics 4، Google Ads و تأیید Google Search Console.
 - کش آفلاین داده‌ها در `localStorage` مرورگر. این کش SQLite نیست و فقط روی همان مرورگر/دستگاه در دسترس است.
 
 ## معماری و فناوری‌ها
@@ -77,13 +81,17 @@
 | حوزه | وضعیت |
 | --- | --- |
 | وب‌اپ و API | رابط React، سرور Express و مسیرهای داده/صوت پیاده‌سازی شده‌اند؛ APIهای Express روی پورت `3000` هستند. |
-| نقشه و مسیریابی | نقشه canvas در دسترس است؛ Mapbox، مسیر GPS زنده و لایه‌های حوادث/گزارش‌ها با پیکربندی سرویس مربوط فعال می‌شوند. |
+| نقشه و جابه‌جایی | نقشه canvas در دسترس است؛ Mapbox، مسیر GPS زنده، ناوبری سراسری و داده‌های حمل‌ونقل/مسیر با پیکربندی مربوط فعال می‌شوند. |
+| ترافیک و ایمنی | داده‌های ترافیک شهری، دوربین سرعت، هشدار صوتی، ثبت سفر و گزارش حوادث در رابط موجودند؛ تازگی داده‌های ثابت و در دسترس‌بودن سرویس‌های زنده به منبع آن‌ها بستگی دارد. |
 | دانش آفلاین | JSON دانش هرمزگان با ۳٬۸۷۹ سند در زمان بررسی در گراف FastAPI جست‌وجو می‌شود؛ SQLite/FTS5 هم لایه واژه‌نامه و یادگیری بندری را پشتیبانی می‌کند. |
 | داده همگام‌شده | PostgreSQL برای رکوردهای POI کاربر و Firebase Firestore برای گزارش‌های اجتماعی/صوتی و میان‌برهای راننده استفاده می‌شوند؛ این ذخیره‌سازها جایگزین یکدیگر نیستند. |
 | فرهنگ و گردشگری | داده‌های چند شهرستان، تقویم فرهنگی، راهنمای مجازی و نمایش پانورامای ۳۶۰ درجه در رابط وجود دارند. |
+| ابزارهای خدماتی | تعرفه بندری، عوارض، ظرفیت جزایر، مراقبت خودرو و آب‌وهوا در نماهای مجزا ارائه می‌شوند؛ برخی داده‌ها محلی و برخی نیازمند سرویس بیرونی‌اند. |
 | صدا و راننده | Gemini Live، رونویسی، TTS فارسی، انتخاب ElevenLabs و موتور گفتار مرورگر در کد پشتیبانی می‌شوند؛ سرویس‌های ابری به کلید معتبر نیاز دارند. |
+| ظاهر و تحلیل وب | تم تاریک با انتخاب ذخیره‌شده مرورگر؛ GA4، Ads و Search Console فقط با شناسه/توکن معتبر و تنظیم اختیاری فعال می‌شوند. |
 | PWA و اندروید | سرویس‌ورکر، manifest، آیکون‌ها، Digital Asset Links و تنظیمات TWA/Capacitor اضافه شده‌اند؛ ساخت و امضای بسته نهایی اندروید باید جداگانه طبق راهنمای انتشار انجام شود. |
-| آزمون و انتشار | آزمون TypeScript، آزمون‌های Python و build وجود دارند؛ workflow خودکار CI در مخزن تعریف نشده است. |
+| محافظت API | محدودکننده‌های حافظه‌ای برای مسیرهای AI، آب‌وهوا و نگه‌داری داده تعریف شده‌اند؛ برای چند replica، rate limit توزیع‌شده در این محدودکننده‌ها وجود ندارد. |
+| SEO و انتشار | عنوان/متادیتا، Open Graph، sitemap و robots.txt به‌روزرسانی شده‌اند؛ آزمون TypeScript، آزمون‌های Python و build وجود دارند. workflow خودکار CI در مخزن تعریف نشده است. |
 
 ### مرور گام‌به‌گام فایل‌ها و مسیر اجرا
 
@@ -97,9 +105,13 @@
 | ۴. نقشه و GPS | `src/components/MapboxHormozganCanvas.tsx`، `src/components/LiveGpsRoutingView.tsx`، `src/data/hormozganAccidents2025.ts` | نقشه Mapbox، موقعیت GPS، مسیر زنده و نمایش محورهای حادثه/ترافیک به رابط اضافه شده‌اند؛ کلید Mapbox اختیاری است. |
 | ۵. گزارش‌های جامعه | `src/lib/trafficReports.ts`، `src/lib/voiceReports.ts`، `src/types/trafficReport.ts`، `src/types/voiceReport.ts`، `firestore.rules`، `security_spec.md` | گزارش‌های ترافیک و صدا از کلاینت Firebase/Firestore همگام می‌شوند؛ قواعد دسترسی و مشخصات امنیتی کنار کد هستند. |
 | ۶. فرهنگ و گردشگری | `src/data/hormozganCulture.ts`، `src/data/hormozganTourism.ts`، `src/data/hormozganVirtualTour.ts`، `src/components/CultureCalendar.tsx`، `src/components/VirtualTourGuide.tsx`، `src/components/Panorama360Viewer.tsx` | محتوای گردشگری، میراث، تقویم و تورهای مجازی/۳۶۰ درجه به برنامه افزوده شده‌اند. |
-| ۷. صوت و راننده | `src/lib/elevenlabs.ts`، `src/utils/persianSpeech.ts`، `src/lib/driverShortcuts.ts`، `src/components/DriverVoiceShortcutsPanel.tsx`، `src/components/DialectDbLearningPanel.tsx` | گفتار فارسی نرمال‌سازی می‌شود؛ میان‌برهای راننده و یادگیری گویش به صدا، داده محلی و در صورت پیکربندی به TTS ابری متصل‌اند. |
-| ۸. نصب روی موبایل | `vite.config.ts`، `capacitor.config.ts`، `twa-manifest.json`، `public/.well-known/assetlinks.json`، `android-play-store/PLAY_STORE_GUIDE.md` | manifest و سرویس‌ورکر PWA، پیکربندی TWA/Capacitor، سیاست حریم خصوصی و راهنمای بسته‌بندی اندروید فراهم شده‌اند. |
-| ۹. اجرای محلی | `scripts/dev-local.sh`، `scripts/termux.sh`، `package.json`، `.env.example` | یک فرمان پشته سه‌پورتی را اجرا می‌کند؛ راه‌انداز Termux نصب پیش‌نیازها و شروع روی خود دستگاه را ساده می‌کند. |
+| ۷. حمل‌ونقل و رانندگی | `src/data/bandarAbbasTrafficPlan.ts`، `src/data/bandarLengehTrafficPlan.ts`، `src/data/hormozganSpeedCameras.ts`، `src/data/hormozganTolls.ts`، `src/data/hormozganTransitLogistics.ts`، `src/data/vehicleCareData.ts`، `src/components/TrafficSpeedCameraVoicePanel.tsx`، `src/components/TripRecorderPanel.tsx` | داده‌های مسیر/ترافیک، هشدار دوربین و ابزارهای سفر، ترانزیت، عوارض و نگهداری خودرو به نماهای برنامه متصل شده‌اند. |
+| ۸. جست‌وجو و نمای کار | `src/utils/globalSearch.ts`، `src/data/workspaceNavigation.ts`، `src/components/GlobalSearchModal.tsx`، `src/App.tsx` | جست‌وجوی سراسری و ناوبری بین بخش‌ها، مکان‌ها و ابزارهای برنامه یکپارچه شده‌اند؛ انتخاب تم در مرورگر ذخیره می‌شود. |
+| ۹. آب‌وهوا و سرویس‌ها | `src/lib/weatherService.ts`، `src/utils/weatherClient.ts`، `src/components/WeatherForecastView.tsx`، `server.ts` | API آب‌وهوا و مسیرهای داده سرویس‌دهی می‌شوند؛ برخی پاسخ‌ها تحت محدودکننده نرخ سمت سرور قرار دارند. |
+| ۱۰. SEO و تحلیل | `index.html`، `public/robots.txt`، `public/sitemap.xml`، `src/utils/googleAnalytics.ts`، `src/utils/googleAds.ts`، `.env.example` | متادیتا و نقشه سایت افزوده شده‌اند؛ ادغام GA4/Ads و تأیید Search Console با متغیرهای اختیاری فعال می‌شود. |
+| ۱۱. صوت و راننده | `src/lib/elevenlabs.ts`، `src/utils/persianSpeech.ts`، `src/lib/driverShortcuts.ts`، `src/components/DriverVoiceShortcutsPanel.tsx`، `src/components/DialectDbLearningPanel.tsx` | گفتار فارسی نرمال‌سازی می‌شود؛ میان‌برهای راننده و یادگیری گویش به صدا، داده محلی و در صورت پیکربندی به TTS ابری متصل‌اند. |
+| ۱۲. نصب روی موبایل | `vite.config.ts`، `capacitor.config.ts`، `twa-manifest.json`، `public/.well-known/assetlinks.json`، `android-play-store/PLAY_STORE_GUIDE.md` | manifest و سرویس‌ورکر PWA، پیکربندی TWA/Capacitor، سیاست حریم خصوصی و راهنمای بسته‌بندی اندروید فراهم شده‌اند. |
+| ۱۳. اجرای محلی | `scripts/dev-local.sh`، `scripts/termux.sh`، `package.json`، `.env.example` | یک فرمان پشته سه‌پورتی را اجرا می‌کند؛ راه‌انداز Termux نصب پیش‌نیازها و شروع روی خود دستگاه را ساده می‌کند. |
 
 موارد وابسته به سرویس بیرونی (Mapbox، Firebase، Gemini و ElevenLabs) با وجود رابط و کد یکپارچه، تا زمان تنظیم پیکربندی و کلید معتبر در محیط اجرا فعال نخواهند شد. FastAPI/گراف محلی، سرویس SQLite در Node، و بسته اندروید سه بخش مستقل با فرمان‌ها و محدودیت‌های استقرار جدا هستند.
 
@@ -111,7 +123,7 @@
 bun install --frozen-lockfile
 ```
 
-در صورت استفاده از npm، `npm install` را اجرا کنید. فایل `.env.example` را به `.env` کپی کرده و مقادیر موردنیاز را تنظیم کنید:
+در صورت استفاده از npm، `npm install --no-package-lock` را اجرا کنید. فایل `.env.example` را به `.env` کپی کرده و مقادیر موردنیاز را تنظیم کنید:
 
 ```bash
 cp .env.example .env
@@ -161,6 +173,9 @@ bun run dev
 | `VOICE_LIVE_ENABLED`, `GEMINI_LIVE_MODEL`, `GEMINI_TRANSCRIBE_MODEL`, `VOICE_DEFAULT_NAME`, `VOICE_SYSTEM_LANGUAGE`, `VOICE_AUDIO_TIMEOUT_MS`, `VOICE_MAX_AUDIO_MB`, `VOICE_LIVE_WS_PATH` | اختیاری، Gemini voice | تنظیمات سمت سرور برای گفت‌وگوی زنده و صوت؛ به `GEMINI_API_KEY` نیاز دارند. |
 | `VITE_VOICE_DEFAULT_LANG`, `VITE_VOICE_DEFAULT_RATE`, `VITE_VOICE_DEFAULT_PRESET`, `VITE_VOICE_LIVE_WS_PATH` | اختیاری، رابط صوتی | تنظیمات غیرمحرمانه‌ای که زمان build در رابط مرورگر قرار می‌گیرند. |
 | `VITE_ANDROID_REF_PROJECT_ID`, `VITE_ANDROID_REF_DATABASE_ID` | اختیاری | ارجاع به پروژه/دیتابیس Firebase همراه؛ فقط در صورت اتصال به آن تنظیم شوند. |
+| `VITE_GA_MEASUREMENT_ID` | اختیاری، Google Analytics 4 | شناسه اندازه‌گیری معتبر مانند `G-XXXXXXXXXX`؛ در build رابط قرار می‌گیرد. |
+| `VITE_GOOGLE_SITE_VERIFICATION` | اختیاری، Search Console | مقدار تگ HTML verification که در صورت معتبر بودن به metadata صفحه اضافه می‌شود. |
+| `VITE_GOOGLE_ADS_ID`, `VITE_GOOGLE_ADS_CONVERSION_LABEL` | اختیاری، Google Ads | شناسه Ads مانند `AW-XXXXXXXXXX` و برچسب تبدیل؛ این مقادیر عمومی‌اند و در سمت مرورگر استفاده می‌شوند. |
 | `GOOGLE_APPLICATION_CREDENTIALS` | اختیاری، Firebase Admin محلی | مسیر فایل service account؛ در Cloud Run از هویت سرویس و ADC استفاده کنید. |
 
 پیکربندی Firebase سمت مرورگر در `firebase-applet-config.json` است و با متغیرهای `.env` جایگزین نمی‌شود. Firebase Web API key به‌تنهایی رمز محرمانه نیست؛ محدودیت دامنه و API را در Google Cloud تنظیم کنید. `APP_URL` توسط کد فعلی مصرف نمی‌شود و لازم نیست تعریف شود.
@@ -293,19 +308,26 @@ gcloud run deploy hdp-hormozgan \
 
 ## رابط‌های HTTP و WebSocket
 
-تمام endpointها زیر مسیر `/api` هستند. مسیرهای داده مکانی با Firebase Bearer ID token محافظت می‌شوند؛ مسیرهای AI و مسیریابی در پیاده‌سازی فعلی عمومی‌اند.
+تمام endpointها زیر مسیر `/api` هستند. مسیرهای داده مکانی با Firebase Bearer ID token محافظت می‌شوند؛ مسیرهای عمومی AI، آب‌وهوا و ابزارهای داده مشمول محدودکننده‌های نرخ درون‌پردازه‌ای هستند.
 
 | مسیر | روش | احراز هویت | کاربرد |
 | --- | --- | --- | --- |
 | `/api/health` | GET | خیر | بررسی زنده‌بودن فرایند وب؛ اتصال PostgreSQL یا Gemini را بررسی نمی‌کند. |
+| `/api/database/status` | GET | خیر | گزارش وضعیت پایگاه‌داده/سرویس داده برای داشبورد. |
+| `/api/database/sync-optimize` | POST | Firebase و کاربر تأییدشده | همگام‌سازی/بهینه‌سازی داده‌های SQLite و PostgreSQL؛ محدودیت نرخ دارد. |
+| `/api/weather/live` | GET | خیر | دریافت داده زنده آب‌وهوا؛ محدودیت نرخ عمومی دارد. |
+| `/api/traffic/bandar-abbas`, `/api/traffic/bandar-lengeh` | GET | خیر | داده‌های ترافیک شهری؛ محدودیت نرخ عمومی دارد. |
+| `/api/counties/bandar-abbas/directory` | GET | خیر | فهرست محلی کسب‌وکارها و نقاط شهر. |
 | `/api/settings/config` | GET | خیر | وضعیت عمومی پیکربندی سرور (از جمله وضعیت دسترس‌پذیری سرویس‌ها). |
-| `/api/settings/voice` | GET, POST | خیر | خواندن/تنظیم گزینه‌های گفت‌وگوی زنده و صوت در همان فرایند سرور. |
+| `/api/settings/voice` | GET | خیر | خواندن گزینه‌های گفت‌وگوی زنده و صوت. |
+| `/api/settings/voice` | POST | Firebase و کاربر تأییدشده | تنظیم گزینه‌های گفت‌وگوی زنده و صوت در همان فرایند سرور. |
 | `/api/settings/key` | POST | خیر | تنظیم کلید Gemini در زمان اجرا؛ برای محیط production آن را با secret manager پیکربندی کنید. |
-| `/api/settings/elevenlabs` | GET, POST | خیر | خواندن/تنظیم گزینه‌های TTS در همان فرایند سرور. |
+| `/api/settings/elevenlabs` | GET | خیر | خواندن گزینه‌های TTS. |
+| `/api/settings/elevenlabs` | POST | Firebase و کاربر تأییدشده | تنظیم گزینه‌های TTS در همان فرایند سرور. |
 | `/api/elevenlabs/voices` | GET | خیر | دریافت گزینه‌های صدای ElevenLabs. |
-| `/api/tts/elevenlabs`, `/api/tts/persian` | POST | خیر | تولید صوت با ElevenLabs یا مسیر فارسی سرور. |
+| `/api/tts/elevenlabs`, `/api/tts/persian` | POST | خیر، محدودیت نرخ | تولید صوت با ElevenLabs یا مسیر فارسی سرور. |
 | `/api/dialect/stats`, `/api/dialect/learn`, `/api/dialect/search` | GET | خیر | آمار، یادگیری و جست‌وجوی واژه‌های محلی/گویش. |
-| `/api/dialect/translate` | POST | خیر | ترجمه/کمک زبانی برای گویش بندری؛ قابلیت‌های Gemini به کلید نیاز دارند. |
+| `/api/dialect/translate` | POST | خیر، محدودیت نرخ | ترجمه/کمک زبانی برای گویش بندری؛ قابلیت‌های Gemini به کلید نیاز دارند. |
 | `/api/dialect/export/jsonl` | GET | خیر | دریافت خروجی واژه‌نامه به قالب JSONL. |
 | `/api/driver/shortcut-resolve` | POST | خیر | حل میان‌برهای صوتی راننده. |
 | `/api/pois` | GET, POST | Firebase | فهرست و ایجاد رکورد مکانی کاربر. |
@@ -313,15 +335,17 @@ gcloud run deploy hdp-hormozgan \
 | `/api/pois/:id/enrich` | POST | Firebase | تکمیل رکورد با Gemini/Maps و ثبت گزارش. |
 | `/api/pois/reset-demo` | POST | Firebase | جایگزینی داده‌های کاربر با داده‌های نمونه. |
 | `/api/enrichment-logs` | GET | Firebase | گزارش‌های تکمیل مکان کاربر. |
-| `/api/routing/plan` | POST | خیر | ساخت برنامه مسیر از داده‌های موجود یا داده‌های preview. |
-| `/api/chat` | POST | خیر | گفت‌وگو با Gemini. |
-| `/api/audio/transcribe` | POST | خیر | رونویسی صوت با Gemini. |
-| `/api/grounding/reverse-geocode` | POST | خیر | تبدیل مختصات به اطلاعات مکانی با Maps grounding. |
-| `/api/grounding/ask` | POST | خیر | پرسش مکانی با Gemini و Maps grounding. |
-| `/api/local-knowledge/answer` | POST | خیر | پراکسی Express به RAG استخراجی آفلاین FastAPI در پورت ۸۰۰۰. |
+| `/api/routing/plan` | POST | خیر، محدودیت نرخ | ساخت برنامه مسیر از داده‌های موجود یا داده‌های preview. |
+| `/api/chat` | POST | خیر، محدودیت نرخ | گفت‌وگو با Gemini. |
+| `/api/audio/transcribe` | POST | خیر، محدودیت نرخ | رونویسی صوت با Gemini. |
+| `/api/grounding/reverse-geocode` | POST | خیر، محدودیت نرخ | تبدیل مختصات به اطلاعات مکانی با Maps grounding. |
+| `/api/grounding/ask` | POST | خیر، محدودیت نرخ | پرسش مکانی با Gemini و Maps grounding. |
+| `/api/local-knowledge/answer` | POST | خیر، محدودیت نرخ | پراکسی Express به RAG استخراجی آفلاین FastAPI در پورت ۸۰۰۰. |
 | `/api/live-ws` | WebSocket | خیر | گفت‌وگوی زنده صوتی. |
 
 سرویس محلی FastAPI روی پورت ۸۰۰۰ مسیرهای `/api/health` و `/api/knowledge/answer` را ارائه می‌کند. سرویس گراف روی پورت ۸۰۰۱ مسیرهای `/api/health`، `/api/graph` و `/api/graph/search` را دارد.
+
+محدودکننده‌های حافظه‌ای فعلی حداکثر ۳۰ درخواست AI، ۶۰ درخواست آب‌وهوا/داده و ۱۰ درخواست نگه‌داری پایگاه‌داده را در هر دقیقه برای هر IP اعمال می‌کنند. این شمارنده‌ها بین replicaها به اشتراک گذاشته نمی‌شوند و با راه‌اندازی دوباره فرایند پاک می‌شوند؛ برای استقرار چندنمونه‌ای از محدودکننده توزیع‌شده در لایه ورودی استفاده کنید.
 
 ## آزمون و عیب‌یابی
 
@@ -344,7 +368,8 @@ bun run build
 ## امنیت و ملاحظات عملیاتی
 
 - هیچ‌کدام از کلیدهای Gemini، گذرواژه‌های SQL یا فایل service account را commit نکنید. `.env` در `.gitignore` قرار دارد؛ secretهای تولید را در Secret Manager یا سیستم secret پلتفرم نگه دارید.
-- درخواست‌های مدیریتی داده با ID token فایربیس احراز هویت می‌شوند و داده‌ها بر اساس کاربر فیلتر می‌شوند. با این حال endpointهای AI، تنظیمات، مسیریابی و WebSocket در کد فعلی عمومی هستند؛ endpointهای تنظیمات می‌توانند مقادیر زمان‌اجرای سرور را تغییر دهند. پیش از استقرار عمومی، این مسیرها را پشت کنترل دسترسی قابل‌اعتماد قرار دهید و هزینه/سوءاستفاده احتمالی را با rate limiting و سهمیه مدیریت کنید.
+- درخواست‌های مدیریتی داده با ID token فایربیس احراز هویت می‌شوند و داده‌ها بر اساس کاربر فیلتر می‌شوند. مسیرهای عمومی AI، تنظیم کلید Gemini، مسیریابی و WebSocket همچنان بدون احراز هویت‌اند؛ POST تنظیمات صدا و ElevenLabs و همگام‌سازی پایگاه‌داده به کاربر تأییدشده نیاز دارند. پیش از استقرار عمومی، مسیرهای مدیریتی و سرویس‌های پرهزینه را پشت کنترل دسترسی قابل‌اعتماد قرار دهید؛ محدودکننده‌های درون‌پردازه‌ای جایگزین کنترل دسترسی یا rate limit توزیع‌شده نیستند.
+- متغیرهای `VITE_GA_MEASUREMENT_ID` و `VITE_GOOGLE_ADS_ID` قابلیت رهگیری سمت مرورگر را فعال می‌کنند و برای بارگذاری اسکریپت‌های Google به اینترنت نیاز دارند. پیش از فعال‌سازی، الزامات رضایت کاربر و حریم خصوصی در حوزه انتشار خود را بررسی کنید.
 - برای HTTPS، دامنه‌های مجاز Firebase و محدودسازی Firebase Web API key را در پلتفرم مقصد تنظیم کنید.
 - endpoint سلامت فقط وضعیت HTTP را اعلام می‌کند؛ برای مانیتورینگ عملیاتی، اتصال پایگاه‌داده و وابستگی Gemini را جداگانه پایش کنید.
 
@@ -353,10 +378,12 @@ bun run build
 ```text
 .
 ├── .env.example              # نمونه تنظیمات؛ بدون مقادیر واقعی
+├── index.html                # metadata، Open Graph و canonical پایه
 ├── server.ts                 # Express API، Vite middleware و WebSocket
 ├── package.json              # اسکریپت‌ها و وابستگی‌ها
 ├── local_knowledge/          # APIهای FastAPI، گراف BM25 و ابزارهای FTS5
 ├── scripts/                  # راه‌انداز سه‌سرویسی و Termux
+├── public/                   # دارایی‌ها، SEO، PWA و محتوای مرجع
 ├── android-play-store/       # راهنمای انتشار Android
 ├── capacitor.config.ts       # تنظیمات Capacitor
 ├── twa-manifest.json         # تنظیمات Trusted Web Activity
@@ -368,9 +395,6 @@ bun run build
 │   ├── db/                   # PostgreSQL و SQLite/FTS5
 │   ├── lib/                  # APIها، گزارش‌های Firestore و منطق دامنه
 │   ├── middleware/           # احراز هویت API
-│   ├── utils/                # قواعد مکانی، مسیریابی، کش و آزمون‌ها
+│   ├── utils/                # قواعد مکانی، جست‌وجو، تحلیل وب، مسیریابی و آزمون‌ها
 │   └── App.tsx               # پوسته اصلی برنامه
-└── public/
-    ├── assets/               # دارایی‌ها و دانش JSON محلی
-    └── .well-known/          # پیوندهای تأیید TWA اندروید
 ```
